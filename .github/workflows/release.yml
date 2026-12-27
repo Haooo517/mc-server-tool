@@ -1,0 +1,41 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: ./build.ps1
+        shell: pwsh
+      - name: 打開 exe 確認能啟動
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory smoke | Out-Null
+          Copy-Item dist/MC-Server-Tool.exe smoke/
+          Start-Process smoke/MC-Server-Tool.exe
+          Start-Sleep 30
+          $p = @(Get-Process MC-Server-Tool -ErrorAction SilentlyContinue)
+          $titles = @($p | ForEach-Object MainWindowTitle | Where-Object { $_ })
+          "processes: $($p.Count)  windows: $($titles -join ' | ')"
+          Get-ChildItem smoke/MinecraftServers -ErrorAction SilentlyContinue | Select-Object Name
+          $p | Stop-Process -Force
+          if (-not $p.Count) { throw "exe closed by itself" }
+          if ($titles -match "Unhandled|Error|Failed") { throw "exe showed an error window" }
+          if (-not (Test-Path smoke/MinecraftServers)) { throw "data folder was not created" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MC-Server-Tool
+          path: dist/MC-Server-Tool.exe
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "${{ github.ref_name }}" dist/MC-Server-Tool.exe --generate-notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}

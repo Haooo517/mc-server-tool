@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft 伺服器</title>
+<style>
+:root{--bg:#121418;--panel:#1b1e25;--line:#2c313d;--text:#e8eaf0;--dim:#9ba2b3;--accent:#5fd068;--warn:#f0b54a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 -apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:36px 18px 60px}
+h1{font-size:26px;margin:0 0 4px;display:flex;align-items:center;gap:12px}
+.cube{width:30px;height:30px;border-radius:6px;background:linear-gradient(135deg,#7bd96e 0 45%,#5a3d27 45% 100%)}
+.lead{color:var(--dim);margin:0 0 28px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.top{display:flex;align-items:center;gap:12px}
+.top .n{font-size:19px;font-weight:700;flex:1}
+.pill{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:#2a2f3a;color:var(--dim)}
+.pill.on{background:#1d3a22;color:var(--accent)} .pill.mid{background:#3a3220;color:var(--warn)}
+.meta{color:var(--dim);font-size:14px;margin:6px 0 0}
+h3{font-size:13px;color:var(--dim);font-weight:600;margin:16px 0 8px;letter-spacing:.02em}
+.addr{display:flex;align-items:center;gap:10px;background:#0f1115;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:600 16px ui-monospace,Consolas,monospace;margin-bottom:8px}
+.addr span{flex:1;word-break:break-all}
+.addr button{font:13px inherit;border:1px solid var(--line);background:#252a34;color:var(--text);border-radius:8px;padding:5px 10px;cursor:pointer}
+.players{display:flex;flex-wrap:wrap;gap:8px}
+.pl{display:flex;align-items:center;gap:7px;background:#0f1115;border:1px solid var(--line);border-radius:9px;padding:5px 10px 5px 6px;font-size:14px}
+.pl img{width:22px;height:22px;border-radius:4px;image-rendering:pixelated}
+.mods{display:flex;flex-wrap:wrap;gap:6px}
+.mods a{font-size:13px;color:var(--text);text-decoration:none;background:#0f1115;border:1px solid var(--line);border-radius:8px;padding:4px 9px}
+.mods a:hover{border-color:var(--accent)}
+.need{font-size:11px;padding:1px 7px;border-radius:999px;margin-left:6px}
+.need.required{color:#f3b25b;background:#2a2112} .need.optional{color:#8fb8f5;background:#142030}
+.dl{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#0d1a0f;font-weight:700;text-decoration:none;border-radius:10px;padding:10px 16px;margin:4px 0 8px}
+ol.steps{margin:6px 0 0;padding-left:20px;color:var(--dim);font-size:14px} ol.steps li{margin:3px 0} ol.steps a{color:#8fb8f5}
+.note{font-size:13px;color:var(--dim);margin-top:10px}
+.foot{color:#5f6676;font-size:12px;text-align:center;margin-top:26px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="cube"></span><span id="h">Minecraft 伺服器</span></h1>
+  <p class="lead">這頁會自動更新。伺服器開著的時候，用下面的地址在 Minecraft 的「多人遊戲 → 新增伺服器」加入。</p>
+  <div id="list"><div class="card">讀取中…</div></div>
+  <div class="foot">更新時間 <span id="upd">—</span></div>
+</div>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST = {running:['開著，可以進來','on'], starting:['正在開服…','mid'], stopping:['正在關閉…','mid'], stopped:['目前沒開','']};
+function copy(t, b){ navigator.clipboard.writeText(t).then(() => { b.textContent = '已複製'; setTimeout(() => b.textContent = '複製', 1500); }); }
+async function load(){
+  try{
+    const d = await (await fetch('info.json', {cache:'no-store'})).json();
+    document.getElementById('upd').textContent = d.updated;
+    document.getElementById('list').innerHTML = d.servers.map(s => {
+      const [label, cls] = ST[s.status] || ST.stopped;
+      const addr = d.playit ? (s.port && s.port !== '25565' ? '' : d.playit) : '';
+      return `<div class="card">
+        <div class="top"><div class="n">${esc(s.name)}</div><span class="pill ${cls}">${label}</span></div>
+        <div class="meta">${({vanilla:'原版',fabric:'Fabric',paper:'Paper',purpur:'Purpur'})[s.type] || ''} ${esc(s.mc_version)}${s.modpack ? ' · 模組包：' + esc(s.modpack) : ''}${s.whitelist ? ' · 有白名單，要先請主人加你' : ''}</div>
+        ${addr ? `<h3>連線地址</h3><div class="addr"><span>${esc(addr)}</span><button onclick="copy('${esc(addr)}', this)">複製</button></div>` : ''}
+        <h3>線上玩家（${s.players.length}${s.max_players ? ' / ' + esc(s.max_players) : ''}）</h3>
+        <div class="players">${s.players.map(p => `<div class="pl"><img src="https://mc-heads.net/avatar/${encodeURIComponent(p)}/22" alt="">${esc(p)}</div>`).join('') || '<span class="meta" style="margin:0">沒有人在線</span>'}</div>
+        ${s.client_pack && s.client_pack.count ? `<h3>一鍵安裝模組</h3>
+          <a class="dl" href="${esc(s.client_pack.url)}" download>⬇ 下載安裝包（${s.client_pack.count} 個模組）</a>
+          <ol class="steps">
+            <li>安裝 <a href="https://modrinth.com/app" target="_blank" rel="noopener">Modrinth App</a>（或 <a href="https://prismlauncher.org/" target="_blank" rel="noopener">Prism Launcher</a>），用你的 Minecraft 帳號登入</li>
+            <li>下載上面的安裝包（.mrpack 檔）</li>
+            <li>Modrinth App：左邊按「＋」→「Import from file（從檔案匯入）」選這個檔案；Prism：「新增實例」→「匯入」→ 選這個檔案</li>
+            <li>等它下載完、按開始遊戲，<b>多人遊戲清單裡已經有這台伺服器</b>，直接點進去</li>
+          </ol>
+          <div class="note">更新時間 ${esc(s.client_pack.built_at)}。主人換模組後會自動更新，再下載匯入一次就好。</div>` : ''}
+        ${s.mods.length ? `<h3>朋友需要的模組（${s.mods.length}）· Fabric ${esc(s.mc_version)}</h3><div class="mods">${s.mods.map(m => `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}${m.need === 'required' ? '<span class="need required">要裝</span>' : m.need === 'optional' ? '<span class="need optional">可選</span>' : ''}</a>`).join('')}</div>
+          ${!(s.client_pack && s.client_pack.count) ? '<div class="note">「要裝」的沒裝會進不來；「可選」的不裝也能玩。</div>' : ''}`
+          : (s.type !== 'vanilla' ? '<div class="note">這台不需要另外裝任何模組，用一般的 Minecraft 就能進來。</div>' : '')}
+        ${s.resource_pack ? '<div class="note">這台有伺服器材質包，進服時遊戲會問你要不要下載，選「是」。</div>' : ''}
+        ${s.playtime && s.playtime.length ? `<h3>遊玩時間排行榜</h3><div class="players">${s.playtime.map((p, i) => `<div class="pl"><img src="https://mc-heads.net/avatar/${encodeURIComponent(p.name)}/22" alt="">${i < 3 ? ['🥇','🥈','🥉'][i] + ' ' : ''}${esc(p.name)} · ${p.hours} 小時</div>`).join('')}</div>` : ''}
+      </div>`;
+    }).join('') || '<div class="card">目前沒有公開的伺服器。</div>';
+  }catch(e){ document.getElementById('list').innerHTML = '<div class="card">暫時連不上，主人的電腦可能沒開。</div>'; }
+}
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>

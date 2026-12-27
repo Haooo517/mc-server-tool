@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15171c">
+<title>MC 開服工具 · 遠端</title>
+<style>
+:root{--bg:#15171c;--panel:#1c1f26;--line:#2e3340;--text:#e6e8ee;--dim:#9aa1b2;--accent:#5fd068;--warn:#f0b54a;--danger:#ef5f5f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{position:sticky;top:0;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;z-index:2}
+header h1{font-size:17px;margin:0;flex:1}
+.back{display:none;background:none;border:0;color:var(--text);font-size:22px;padding:0 6px}
+main{padding:14px 14px 90px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.n{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{color:var(--dim);font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;background:#555c6b;flex:none}
+.dot.running{background:var(--accent);box-shadow:0 0 8px var(--accent)} .dot.starting,.dot.stopping{background:var(--warn)}
+button.b{border:1px solid var(--line);background:#232731;color:var(--text);border-radius:10px;padding:10px 14px;font:inherit;font-weight:600}
+button.go{background:var(--accent);border-color:var(--accent);color:#0d1a0f}
+button.stop{color:var(--danger)}
+button:disabled{opacity:.4}
+.log{background:#0d0f13;border:1px solid var(--line);border-radius:10px;height:50vh;overflow:auto;padding:8px 10px;font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+.log .w{color:var(--warn)} .log .e{color:var(--danger)} .log .j{color:var(--accent)}
+.quick{display:flex;gap:8px;overflow-x:auto;padding:10px 0}
+.quick button{flex:none;font-size:13px;padding:8px 12px}
+.cmdbar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:none;gap:8px}
+.cmdbar input{flex:1;background:#12141a;border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;padding:10px 12px;outline:none}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#232731;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;display:none;z-index:5}
+.stats{display:flex;gap:14px;font-size:13px;color:var(--dim);margin-top:8px;flex-wrap:wrap}
+.stats b{color:var(--text)}
+</style>
+</head>
+<body>
+<header><button class="back" id="back" onclick="showList()">‹</button><h1 id="title">我的伺服器</h1></header>
+<main id="main"></main>
+<div class="cmdbar" id="cmdbar"><input id="cmd" placeholder="輸入指令（不用打 /）" enterkeyhint="send" onkeydown="if(event.key==='Enter')sendCmd()"><button class="b go" onclick="sendCmd()">送出</button></div>
+<div class="toast" id="toast"></div>
+<script>
+const T = new URLSearchParams(location.search).get('t') || '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST = {running:'執行中', starting:'啟動中…', stopping:'關閉中…', stopped:'已關閉'};
+let cur = null, seq = 0, timer = null;
+async function get(path){ const r = await fetch(path + (path.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(T)); const j = await r.json(); if(!r.ok) throw new Error(j.error); return j; }
+async function post(path, body){ const r = await fetch(path + '?t=' + encodeURIComponent(T), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); const j = await r.json(); if(!r.ok) throw new Error(j.error); return j; }
+function toast(m){ const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2500); }
+
+async function showList(){
+  cur = null; clearInterval(timer);
+  document.getElementById('back').style.display = 'none';
+  document.getElementById('title').textContent = '我的伺服器';
+  document.getElementById('cmdbar').style.display = 'none';
+  await renderList();
+  timer = setInterval(renderList, 4000);
+}
+async function renderList(){
+  try{
+    const list = await get('/api/servers');
+    document.getElementById('main').innerHTML = list.map(s => `
+      <div class="card" onclick="openServer('${esc(s.name)}')">
+        <div class="row"><span class="dot ${s.status}"></span><div class="grow"><div class="n">${esc(s.name)}</div>
+          <div class="sub">${({vanilla:'原版',fabric:'Fabric',paper:'Paper',purpur:'Purpur'})[s.type] || ''} ${esc(s.mc_version)} · ${ST[s.status]}${s.players.length ? ' · ' + s.players.length + ' 人在線' : ''}</div></div>
+          ${s.status === 'stopped' ? `<button class="b go" onclick="event.stopPropagation();start('${esc(s.name)}')">開服</button>`
+            : `<button class="b stop" onclick="event.stopPropagation();stop('${esc(s.name)}')">關服</button>`}
+        </div></div>`).join('') || '<div class="card sub">還沒有伺服器，請在電腦上的開服工具建立。</div>';
+  }catch(e){ document.getElementById('main').innerHTML = `<div class="card sub">連不上開服工具：${esc(e.message)}<br>請確認電腦開著、開服工具有開。</div>`; }
+}
+async function start(n){ try{ await post('/api/start', {name:n}); toast('正在開服…'); setTimeout(cur ? poll : renderList, 1200); }catch(e){ toast(e.message === 'EULA_REQUIRED' ? '這台還沒同意 EULA，請在電腦上開一次' : e.message); } }
+async function stop(n){ if(!confirm(`要關掉「${n}」嗎？`)) return; await post('/api/stop', {name:n}); toast('正在關服並存檔…'); setTimeout(cur ? poll : renderList, 1500); }
+
+function colorLine(l){ const e = esc(l); if(/\/(ERROR|FATAL)\]|Exception/.test(l)) return `<span class="e">${e}</span>`; if(/\/WARN\]/.test(l)) return `<span class="w">${e}</span>`; if(/joined the game|left the game|Done \(/.test(l)) return `<span class="j">${e}</span>`; return e; }
+function openServer(n){
+  cur = n; seq = 0; clearInterval(timer);
+  document.getElementById('back').style.display = 'block';
+  document.getElementById('title').textContent = n;
+  document.getElementById('cmdbar').style.display = 'flex';
+  document.getElementById('main').innerHTML = `
+    <div class="card"><div class="row"><span class="dot" id="sd"></span><div class="grow"><div class="sub" id="ss"></div></div>
+      <button class="b" id="sbtn"></button></div><div class="stats" id="stats"></div></div>
+    <div class="log" id="log"></div>
+    <div class="quick">
+      <button class="b" onclick="quick('list')">線上玩家</button><button class="b" onclick="quick('save-all')">存檔</button>
+      <button class="b" onclick="quick('time set day')">變白天</button><button class="b" onclick="quick('weather clear')">天氣晴</button>
+    </div>`;
+  poll(); timer = setInterval(poll, 1500);
+}
+async function poll(){
+  if(!cur) return;
+  try{
+    const r = await get('/api/log?name=' + encodeURIComponent(cur) + '&since=' + seq);
+    const log = document.getElementById('log'); if(!log) return;
+    if(r.lines.length){
+      const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+      log.insertAdjacentHTML('beforeend', r.lines.map(x => colorLine(x[1])).join('\n') + '\n');
+      if(atBottom) log.scrollTop = log.scrollHeight;
+      seq = r.seq;
+    }
+    document.getElementById('sd').className = 'dot ' + r.status;
+    document.getElementById('ss').textContent = ST[r.status] + (r.players.length ? ' · 線上：' + r.players.join('、') : '');
+    const b = document.getElementById('sbtn');
+    if(r.status === 'stopped'){ b.textContent = '開服'; b.className = 'b go'; b.onclick = () => start(cur); }
+    else { b.textContent = '關服'; b.className = 'b stop'; b.onclick = () => stop(cur); }
+    const p = r.perf;
+    document.getElementById('stats').innerHTML = p && r.status !== 'stopped' ? `
+      <span>記憶體 <b>${p.rss_mb != null ? (p.rss_mb/1024).toFixed(1) + ' GB' : '—'}</b></span>
+      <span>TPS <b>${p.tps ?? '—'}</b></span><span>CPU <b>${p.cpu ?? '—'}%</b></span>` : '';
+  }catch(e){}
+}
+async function quick(c){ try{ await post('/api/cmd', {name:cur, cmd:c}); }catch(e){ toast(e.message); } }
+async function sendCmd(){ const i = document.getElementById('cmd'); const c = i.value.trim().replace(/^\//,''); if(!c) return; i.value = ''; try{ await post('/api/cmd', {name:cur, cmd:c}); }catch(e){ toast(e.message); } }
+showList();
+</script>
+</body>
+</html>
