@@ -22,6 +22,7 @@ import urllib.request
 import zipfile
 
 import backend as B
+from i18n import get_lang, tr, tr_all
 from version import UPDATE_ASSET, UPDATE_REPO, VERSION
 
 CF_API = "https://api.curse.tools/v1/cf"      # CurseForge 資料的公開鏡像，不用金鑰
@@ -89,7 +90,7 @@ def version_ok(mc, pred):
 
 
 def _pred_text(p):
-    return "、".join(map(str, p)) if isinstance(p, list) else str(p)
+    return tr("、").join(map(str, p)) if isinstance(p, list) else str(p)
 
 
 # ================================================================ 讀 jar
@@ -193,7 +194,7 @@ class Extras:
             try:
                 batch += self._expand(p)
             except zipfile.BadZipFile:
-                out.append({"path": p, "name": os.path.basename(p), "kind": "unknown", "problems": ["檔案壞了或沒下載完整"], "actions": []})
+                out.append({"path": p, "name": os.path.basename(p), "kind": "unknown", "problems": [tr("檔案壞了或沒下載完整")], "actions": []})
         infos = {}
         for p in batch:
             if p.lower().endswith(".jar") and os.path.isfile(p):
@@ -206,7 +207,7 @@ class Extras:
             try:
                 out.append(self._analyze_one(p, server, m, have, infos.get(p)))
             except Exception as e:
-                out.append({"path": p, "name": os.path.basename(p), "kind": "unknown", "problems": [f"讀不到：{e}"], "actions": []})
+                out.append({"path": p, "name": os.path.basename(p), "kind": "unknown", "problems": [tr("讀不到：{0}", e)], "actions": []})
         return out
 
     def _drop_dir(self):
@@ -250,32 +251,32 @@ class Extras:
             kind = {"fabric": "mod", "plugin": "plugin"}.get(jar["loader"])
             r.update(kind=kind or "unknown", title=jar["title"], version=jar["version"])
             if not kind:
-                r["problems"].append("這是 Forge / NeoForge 的模組，這個工具只支援 Fabric" if jar["loader"] == "forge" else "看不出這是哪種模組")
+                r["problems"].append(tr("這是 Forge / NeoForge 的模組，這個工具只支援 Fabric") if jar["loader"] == "forge" else tr("看不出這是哪種模組"))
                 return r
             if not m:
-                r["problems"].append("要先選一台伺服器才能裝")
+                r["problems"].append(tr("要先選一台伺服器才能裝"))
                 return r
             stype = m["type"]
             if kind == "mod" and stype != "fabric" or kind == "plugin" and stype not in B.PLUGIN_TYPES:
-                r["problems"].append(f"「{server}」是{B.TYPE_NAMES[stype]}伺服器，不能裝{KIND_LABEL[kind]}（可以到「進階」換伺服器種類）")
+                r["problems"].append(tr("「{0}」是{1}伺服器，不能裝{2}（可以到「進階」換伺服器種類）", server, tr(B.TYPE_NAMES[stype]), tr(KIND_LABEL[kind])))
                 return r
-            A.append({"id": "addon", "label": f"裝到「{server}」"})
+            A.append({"id": "addon", "label": tr("裝到「{0}」", server)})
             if kind == "mod":
                 if jar["env"] == "client":
-                    r["problems"].append("這是只給玩家端用的模組，裝在伺服器上沒有用")
+                    r["problems"].append(tr("這是只給玩家端用的模組，裝在伺服器上沒有用"))
                     r["block"] = True
                 for dep, pred in jar["depends"].items():
                     if dep == "minecraft":
                         ok = version_ok(m["mc_version"], pred)
                         if ok is False:
-                            r["problems"].append(f"版本不合：它要 Minecraft {_pred_text(pred)}，這台是 {m['mc_version']}")
+                            r["problems"].append(tr("版本不合：它要 Minecraft {0}，這台是 {1}", _pred_text(pred), m['mc_version']))
                             r["block"] = True
                     elif dep in ("fabricloader", "fabric-loader"):
                         if m.get("loader") and version_ok(m["loader"], pred) is False:
-                            r["problems"].append(f"需要 Fabric Loader {_pred_text(pred)}，這台是 {m['loader']}")
+                            r["problems"].append(tr("需要 Fabric Loader {0}，這台是 {1}", _pred_text(pred), m['loader']))
                     elif dep == "java":
                         if version_ok(f"{m['java']}.0", pred) is False:
-                            r["problems"].append(f"需要 Java {_pred_text(pred)}，這台用 Java {m['java']}")
+                            r["problems"].append(tr("需要 Java {0}，這台用 Java {1}", _pred_text(pred), m['java']))
                     elif dep not in have and dep not in BUILTIN_IDS and not dep.startswith("fabric-"):
                         r["missing"].append(dep)
                     elif dep.startswith("fabric-") and dep not in have and not ({"fabric-api", "fabric"} & have):
@@ -286,12 +287,12 @@ class Extras:
                 r["missing"] = [d for d in jar["depends"] if d not in have]
                 api = jar.get("api")
                 if api and _ver(api) and _ver(m["mc_version"]) and _ver(api)[:3] > _ver(m["mc_version"])[:3]:
-                    r["problems"].append(f"它是給 {api} 以上的版本用的，這台是 {m['mc_version']}")
+                    r["problems"].append(tr("它是給 {0} 以上的版本用的，這台是 {1}", api, m['mc_version']))
                 old = self._same_mod(server, jar["id"], r["name"])
             if old:
-                r["notes"].append(f"會換掉現有的 {old}")
+                r["notes"].append(tr("會換掉現有的 {0}", old))
             if r["missing"]:
-                r["notes"].append("缺前置：" + "、".join(r["missing"]) + "（會自動從 Modrinth 找）")
+                r["notes"].append(tr("缺前置：") + tr("、").join(r["missing"]) + tr("（會自動從 Modrinth 找）"))
             return r
         if os.path.isdir(p):
             if B.find_world_root(p):
@@ -311,7 +312,7 @@ class Extras:
                     r["mc_version"] = idx.get("dependencies", {}).get("minecraft")
                     if "fabric-loader" not in idx.get("dependencies", {}):
                         r.update(kind=kind)
-                        r["problems"].append("這個模組包不是 Fabric 的，目前只支援 Fabric")
+                        r["problems"].append(tr("這個模組包不是 Fabric 的，目前只支援 Fabric"))
                         return r
         else:
             kind = "unknown"
@@ -322,30 +323,30 @@ class Extras:
         stopped = server and self.sm.status(server) == "stopped"
         if kind == "world":
             if m and stopped:
-                A.append({"id": "world_replace", "label": f"換成「{server}」的地圖（原本的會先備份）"})
+                A.append({"id": "world_replace", "label": tr("換成「{0}」的地圖（原本的會先備份）", server)})
             elif m:
-                r["notes"].append("要直接換地圖的話，先把伺服器關掉")
-            A.append({"id": "world_library", "label": "放進地圖存檔庫"})
+                r["notes"].append(tr("要直接換地圖的話，先把伺服器關掉"))
+            A.append({"id": "world_library", "label": tr("放進地圖存檔庫")})
             mv = r.get("mc_version")
             if m and mv and _ver(mv) and _ver(m["mc_version"]) and _ver(mv) != _ver(m["mc_version"]):
                 if _ver(mv) > _ver(m["mc_version"]):
-                    r["problems"].append(f"地圖是 {mv} 的，比這台伺服器（{m['mc_version']}）新，換上去可能會壞掉")
+                    r["problems"].append(tr("地圖是 {0} 的，比這台伺服器（{1}）新，換上去可能會壞掉", mv, m['mc_version']))
                     A.reverse()
                 else:
-                    r["notes"].append(f"地圖是 {mv} 的，開服後會升級成 {m['mc_version']}，指令地圖可能會不正常")
+                    r["notes"].append(tr("地圖是 {0} 的，開服後會升級成 {1}，指令地圖可能會不正常", mv, m['mc_version']))
         elif kind == "datapack":
             if m:
-                A.append({"id": "datapack_server", "label": f"放進「{server}」"})
-            A.append({"id": "datapack_library", "label": "放進資料包庫"})
+                A.append({"id": "datapack_server", "label": tr("放進「{0}」", server)})
+            A.append({"id": "datapack_library", "label": tr("放進資料包庫")})
         elif kind == "resourcepack":
             if m:
-                A.append({"id": "rp_server", "label": f"設成「{server}」的材質包"})
+                A.append({"id": "rp_server", "label": tr("設成「{0}」的材質包", server)})
             else:
-                r["problems"].append("要先選一台伺服器")
+                r["problems"].append(tr("要先選一台伺服器"))
         elif kind == "modpack":
-            A.append({"id": "modpack_new", "label": "用它建立新伺服器"})
+            A.append({"id": "modpack_new", "label": tr("用它建立新伺服器")})
         else:
-            r["problems"].append("看不出這是什麼檔案（支援模組、插件、地圖、資料包、材質包、模組包）")
+            r["problems"].append(tr("看不出這是什麼檔案（支援模組、插件、地圖、資料包、材質包、模組包）"))
         return r
 
     def _addon_dir(self, server):
@@ -386,29 +387,29 @@ class Extras:
             for it in addons:
                 nm = os.path.basename(it["path"])
                 try:
-                    job.update(f"安裝 {nm}…")
+                    job.update(tr("安裝 {0}…", nm))
                     j = read_jar(it["path"])
                     old = self._same_mod(server, j["id"], nm)
                     if old:
                         try:
                             self._remove_file(server, what, old)
                         except OSError:
-                            raise RuntimeError(f"換不掉舊的 {old}，請先關掉伺服器再試")
+                            raise RuntimeError(tr("換不掉舊的 {0}，請先關掉伺服器再試", old))
                     dst = os.path.join(d, nm)
                     if os.path.abspath(dst) != os.path.abspath(it["path"]):
                         try:
                             shutil.copy(it["path"], dst)
                         except PermissionError:
-                            raise RuntimeError("伺服器正在用這個檔案，請先關服再試")
+                            raise RuntimeError(tr("伺服器正在用這個檔案，請先關服再試"))
                     done.append(j["title"] or nm)
                     self._clear_pending(server, nm, j["title"])
                 except Exception as e:
-                    errors.append(f"{nm}：{e}")
+                    errors.append(tr("{0}：{1}", nm, e))
             dep = self.install_missing(job, server)
-            done += [f"{x}（前置）" for x in dep["installed"]]
-            errors += [f"還缺前置「{x}」，Modrinth 上找不到對應版本，要自己找" for x in dep["failed"]]
+            done += [tr("{0}（前置）", x) for x in dep["installed"]]
+            errors += [tr("還缺前置「{0}」，Modrinth 上找不到對應版本，要自己找", x) for x in dep["failed"]]
             if what == "mods":
-                job.update("更新朋友安裝包…")
+                job.update(tr("更新朋友安裝包…"))
                 try:
                     self.sm.classify_mods(server)
                 except Exception:
@@ -422,34 +423,34 @@ class Extras:
             try:
                 if a == "world_replace":
                     self.sm.replace_world(job, server, file_path=p)
-                    done.append(f"地圖 {label}")
+                    done.append(tr("地圖 {0}", label))
                 elif a == "world_library":
                     if os.path.isdir(p):
-                        self.library.add_from_folder(B.find_world_root(p), label, f"匯入：{nm}", job)
+                        self.library.add_from_folder(B.find_world_root(p), label, tr("匯入：{0}", nm), job)
                     else:
                         self.library.add_from_zip(p, label, job)
-                    done.append(f"地圖 {label}（存檔庫）")
+                    done.append(tr("地圖 {0}（存檔庫）", label))
                 elif a in ("datapack_server", "datapack_library"):
-                    job.update(f"匯入資料包 {label}…")
+                    job.update(tr("匯入資料包 {0}…", label))
                     pid = self.packs.add(p)
                     if a == "datapack_server":
                         self.sm.install_packs(server, [pid])
                         if self.sm.status(server) == "running":
                             self.sm.command(server, "reload")
-                    done.append(f"資料包 {label}")
+                    done.append(tr("資料包 {0}", label))
                 elif a == "rp_server":
                     r = B.host_resource_pack(job, p)
                     if not r.get("url"):
-                        raise RuntimeError("還沒開啟 Tailscale Funnel，沒辦法產生材質包連結（到「材質包」分頁設定）")
+                        raise RuntimeError(tr("還沒開啟 Tailscale Funnel，沒辦法產生材質包連結（到「材質包」分頁設定）"))
                     self.sm.set_props(server, {"resource-pack": r["url"], "resource-pack-sha1": r["sha1"]})
-                    done.append(f"材質包 {label}（重新開服後生效）")
+                    done.append(tr("材質包 {0}（重新開服後生效）", label))
                 elif a == "modpack_new":
                     if not self.cfg.get("eula_accepted"):
-                        raise RuntimeError("要先同意 Minecraft EULA（建立伺服器時會問）")
+                        raise RuntimeError(tr("要先同意 Minecraft EULA（建立伺服器時會問）"))
                     created = self.sm.install_mrpack(job, p, self._free_name(it.get("title") or label), eula=True)
-                    done.append(f"伺服器 {created}")
+                    done.append(tr("伺服器 {0}", created))
             except Exception as e:
-                errors.append(f"{nm}：{e}")
+                errors.append(tr("{0}：{1}", nm, e))
         return {"done": done, "errors": errors, "created": created,
                 "restart": bool(addons) and bool(done) and self.sm.status(server) != "stopped"}
 
@@ -496,7 +497,7 @@ class Extras:
             if not need:
                 break
             for dep in need:
-                job.update(f"尋找前置模組 {dep}…")
+                job.update(tr("尋找前置模組 {0}…", dep))
                 if self._install_dep(job, server, m, what, d, dep, installed):
                     continue
                 failed.append(dep)
@@ -515,7 +516,7 @@ class Extras:
             f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
             fn = os.path.basename(f["filename"])
             tmp = os.path.join(B.DIRS["cache"], "dep.jar")
-            B.download(f["url"], tmp, job, f"下載 {proj.get('title')}")
+            B.download(f["url"], tmp, job, tr("下載 {0}", proj.get('title')))
             if B.sha1_file(tmp) != f["hashes"]["sha1"]:
                 continue
             ids = read_jar(tmp)["ids"]
@@ -558,10 +559,10 @@ class Extras:
         """看懂貼上來的網址，找出每個模組支援的版本。mc / kind 有給就用給的。"""
         urls = list(dict.fromkeys(u.rstrip(").,;，。、") for u in re.findall(r"https?://[^\s<>\"'）」]+", text or "")))
         if not urls:
-            raise RuntimeError("沒有看到任何網址，請貼上 Modrinth 或 CurseForge 的連結")
+            raise RuntimeError(tr("沒有看到任何網址，請貼上 Modrinth 或 CurseForge 的連結"))
         items, seen = [], set()
         for i, u in enumerate(urls[:60]):
-            job.update(f"讀取連結 {i + 1}/{min(60, len(urls))}…", (i + 1) * 100 / min(60, len(urls)))
+            job.update(tr("讀取連結 {0}/{1}…", i + 1, min(60, len(urls))), (i + 1) * 100 / min(60, len(urls)))
             try:
                 it = self._parse_link(u)
             except Exception as e:
@@ -604,17 +605,17 @@ class Extras:
         if i.get("want"):
             w = [f for f in c if f["id"] == i["want"]]
             if not w:
-                i["note"] = "連結指定的檔案不支援這個版本，改用符合的"
+                i["note"] = tr("連結指定的檔案不支援這個版本，改用符合的")
             c = w or c
         if not c:
-            i.update(state="error", reason=f"沒有支援 {mc} 的版本")
+            i.update(state="error", reason=tr("沒有支援 {0} 的版本", mc))
             return
         f = next((x for x in c if x.get("release")), c[0])
         i["file"] = f["name"]
         if i["source"] == "CurseForge" and not i.get("auto"):
-            i.update(state="manual", url=f"{i['page']}/files/{f['id']}", reason="作者不允許第三方工具下載，要自己到網站下載")
+            i.update(state="manual", url=f"{i['page']}/files/{f['id']}", reason=tr("作者不允許第三方工具下載，要自己到網站下載"))
         elif not f.get("url"):
-            i.update(state="manual", url=i["page"], reason="沒有直接下載的網址，要自己到網站下載")
+            i.update(state="manual", url=i["page"], reason=tr("沒有直接下載的網址，要自己到網站下載"))
         else:
             i.update(state="ok", dl={k: f.get(k) for k in ("url", "name", "sha1")})
 
@@ -628,9 +629,9 @@ class Extras:
             base = {"url": page, "page": page, "title": proj["title"], "source": "Modrinth", "key": "mr:" + proj["id"], "pid": proj["id"],
                     "client_side": proj.get("client_side"), "server_side": proj.get("server_side")}
             if proj["project_type"] not in ("mod", "plugin"):
-                return {**base, "state": "error", "reason": f"這是{ {'modpack': '模組包，請用「從模組包建立」', 'resourcepack': '材質包', 'shader': '光影'}.get(proj['project_type'], '其他類型的東西') }，不是模組"}
+                return {**base, "state": "error", "reason": tr("這是{0}，不是模組", {'modpack': tr("模組包，請用「從模組包建立」"), 'resourcepack': tr("材質包"), 'shader': tr("光影")}.get(proj['project_type'], tr("其他類型的東西")))}
             if proj.get("server_side") == "unsupported":
-                return {**base, "state": "skip", "reason": "只給玩家端用，伺服器不用裝"}
+                return {**base, "state": "skip", "reason": tr("只給玩家端用，伺服器不用裝")}
             files = []
             want = None
             for v in B.http_json(f"{B.MODRINTH}/project/{proj['id']}/version"):
@@ -646,7 +647,7 @@ class Extras:
             cls = {"mc-mods": 6, "bukkit-plugins": 5}.get(seg[1])
             page = f"https://www.curseforge.com/minecraft/{seg[1]}/{seg[2]}"
             if not cls:
-                return {"url": page, "title": seg[2], "source": "CurseForge", "state": "error", "reason": "不是模組或插件的頁面"}
+                return {"url": page, "title": seg[2], "source": "CurseForge", "state": "error", "reason": tr("不是模組或插件的頁面")}
             base = {"url": page, "page": page, "title": seg[2], "source": "CurseForge", "key": "cf:" + seg[2]}
             try:
                 res = B.http_json(f"{CF_API}/mods/search?" + urllib.parse.urlencode({"gameId": 432, "classId": cls, "slug": seg[2]}))["data"]
@@ -661,7 +662,7 @@ class Extras:
                 if want and not any(str(f["id"]) == want for f in fl):     # 檔案太多時，指定的那個可能不在清單裡
                     fl.append(B.http_json(f"{CF_API}/mods/{mod['id']}/files/{want}")["data"])
             except Exception:
-                return {**base, "state": "manual", "reason": "查不到檔案資訊，要自己到網站下載"}
+                return {**base, "state": "manual", "reason": tr("查不到檔案資訊，要自己到網站下載")}
             files = []
             for f in fl:
                 gv = f.get("gameVersions", [])
@@ -677,8 +678,8 @@ class Extras:
             return {"url": u, "title": seg[-1], "source": "Modrinth", "state": "ok", "file": seg[-1], "dl": {"url": u, "name": seg[-1], "sha1": None}}
         if host == "github.com" and len(seg) >= 2:
             return {"url": f"https://github.com/{seg[0]}/{seg[1]}/releases", "title": seg[1], "source": "GitHub", "state": "manual",
-                    "reason": "GitHub 專案要自己挑檔案（也可以直接貼 .jar 的下載連結）"}
-        return {"url": u, "title": host + p.path[:40], "state": "error", "reason": "不認得這個網站，支援 Modrinth、CurseForge、GitHub"}
+                    "reason": tr("GitHub 專案要自己挑檔案（也可以直接貼 .jar 的下載連結）")}
+        return {"url": u, "title": host + p.path[:40], "state": "error", "reason": tr("不認得這個網站，支援 Modrinth、CurseForge、GitHub")}
 
     def install_links(self, job, text, mc, kind, server=None, name=None, ram_mb=4096, eula=False):
         """server 有給就裝到那台，沒有就建立新伺服器。"""
@@ -686,10 +687,10 @@ class Extras:
             m = self.sm.meta(server)
             mc, kind = m["mc_version"], m["type"]
             if kind == "vanilla":
-                raise RuntimeError("原版伺服器不能裝模組或插件，請先到「進階」換伺服器種類")
+                raise RuntimeError(tr("原版伺服器不能裝模組或插件，請先到「進階」換伺服器種類"))
         plan = self.resolve_links(job, text, mc, kind)
         if server is None:
-            server = self._free_name(name or f"模組伺服器 {plan['mc']}")
+            server = self._free_name(name or tr("模組伺服器 {0}", plan['mc']))
             self.sm.create(job, server, plan["kind"], plan["mc"], int(ram_mb), eula=eula)
             created = True
         else:
@@ -704,19 +705,19 @@ class Extras:
                 continue
             if it["state"] != "ok":
                 if it["state"] == "error":
-                    errors.append(f"{it['title']}：{it['reason']}")
+                    errors.append(tr("{0}：{1}", it['title'], it['reason']))
                 continue
             try:
                 tmp = os.path.join(B.DIRS["cache"], "link.jar")
-                B.download(it["dl"]["url"], tmp, job, f"下載 {it['title']}")
+                B.download(it["dl"]["url"], tmp, job, tr("下載 {0}", it['title']))
                 if it["dl"].get("sha1") and B.sha1_file(tmp) != it["dl"]["sha1"]:
-                    raise RuntimeError("下載不完整，請再試一次")
+                    raise RuntimeError(tr("下載不完整，請再試一次"))
                 j = read_jar(tmp)
                 if j["loader"] != ("fabric" if what == "mods" else "plugin"):
-                    raise RuntimeError(f"這個檔案不是{'Fabric 模組' if what == 'mods' else '插件'}")
+                    raise RuntimeError(tr("這個檔案不是{0}", tr("Fabric 模組") if what == 'mods' else tr("插件")))
                 req = j["depends"].get("minecraft") if what == "mods" else None
                 if req and version_ok(plan["mc"], req) is False:
-                    raise RuntimeError(f"這個檔案要 Minecraft {_pred_text(req)}")
+                    raise RuntimeError(tr("這個檔案要 Minecraft {0}", _pred_text(req)))
                 fn = B.slug(it["dl"]["name"])
                 old = self._same_mod(server, j["id"], fn)
                 if old:
@@ -728,11 +729,11 @@ class Extras:
                     B.write_json(idx_p, idx)
                 done.append(it["title"])
             except Exception as e:
-                errors.append(f"{it['title']}：{e}")
+                errors.append(tr("{0}：{1}", it['title'], e))
         dep = self.install_missing(job, server)
-        done += [f"{x}（前置）" for x in dep["installed"]]
+        done += [tr("{0}（前置）", x) for x in dep["installed"]]
         pend_names = [self._norm(x["title"]) for x in manual]
-        errors += [f"還缺前置「{x}」" for x in dep["failed"] if not any(self._norm(x) in n or n in self._norm(x) for n in pend_names)]
+        errors += [tr("還缺前置「{0}」", x) for x in dep["failed"] if not any(self._norm(x) in n or n in self._norm(x) for n in pend_names)]
         if manual:
             m = self.sm.meta(server)
             old = [x for x in m.get("pending_mods") or [] if x["url"] not in {y["url"] for y in manual}]
@@ -755,7 +756,7 @@ class Extras:
         for n in sorted(p.players):
             c = p.conns.get(n) or {}
             r = route_of(c.get("ip"))
-            e = {"name": n, "ip": c.get("ip"), "route": r, "label": ROUTE_LABEL[r], "ms": None, "via": None}
+            e = {"name": n, "ip": c.get("ip"), "route": r, "label": tr(ROUTE_LABEL[r]), "ms": None, "via": None}
             if r == "tailscale":
                 e.update(tailscale_ping(c["ip"]))
             elif r == "lan":
@@ -772,81 +773,81 @@ class Extras:
         props = B.read_props(self.sm.props_path(server))
         port = int(props.get("server-port") or 25565)
         m = self.sm.meta(server)
-        job.update("檢查伺服器…")
+        job.update(tr("檢查伺服器…"))
         st = self.sm.status(server)
         local = slp("127.0.0.1", port) if st == "running" else None
         if st != "running":
-            add("bad", "伺服器沒有開" if st == "stopped" else "伺服器還在啟動或關閉", "", "先按「開服」，等狀態變成執行中再檢查")
+            add("bad", tr("伺服器沒有開") if st == "stopped" else tr("伺服器還在啟動或關閉"), "", tr("先按「開服」，等狀態變成執行中再檢查"))
         elif not local:
-            add("bad", "伺服器有開，但沒有回應", f"連接埠 {port}", "看主控台有沒有錯誤，或重新開服")
+            add("bad", tr("伺服器有開，但沒有回應"), tr("連接埠 {0}", port), tr("看主控台有沒有錯誤，或重新開服"))
         else:
-            add("ok", "伺服器正常回應", f"{local.get('version')}，{local.get('online')}/{local.get('max')} 人")
-        job.update("檢查 Tailscale…")
+            add("ok", tr("伺服器正常回應"), tr("{0}，{1}/{2} 人", local.get('version'), local.get('online'), local.get('max')))
+        job.update(tr("檢查 Tailscale…"))
         ts = B.tailscale_status()
         if not ts.get("installed"):
-            add("info", "沒有安裝 Tailscale", "", "只用 playit 或區網的話不用裝")
+            add("info", tr("沒有安裝 Tailscale"), "", tr("只用 playit 或區網的話不用裝"))
         elif not ts.get("running"):
-            add("bad", "Tailscale 沒有登入或沒開", "", "打開 Tailscale 並登入", "tailscale")
+            add("bad", tr("Tailscale 沒有登入或沒開"), "", tr("打開 Tailscale 並登入"), "tailscale")
         else:
             ok = slp(ts["ip"], port) if local else None
             if local:
-                add("ok" if ok else "bad", "Tailscale 地址" + ("可以連" if ok else "連不到伺服器"), f"{ts['ip']}{'' if port == 25565 else ':' + str(port)}",
-                    "" if ok else "到「設定」確認 server-ip 是空的")
+                add("ok" if ok else "bad", tr("Tailscale 地址") + (tr("可以連") if ok else tr("連不到伺服器")), f"{ts['ip']}{'' if port == 25565 else ':' + str(port)}",
+                    "" if ok else tr("到「設定」確認 server-ip 是空的"))
             peers = tailscale_peers()
             on = [p for p in peers if p["online"]]
-            add("info", f"你的 Tailscale 看得到 {len(peers)} 台其他裝置，{len(on)} 台在線", "、".join(p["name"] for p in on[:8]),
-                "用分享的朋友，要接受分享並且連過一次才會出現在這裡")
-        job.update("檢查 Windows 防火牆…")
+            add("info", tr("你的 Tailscale 看得到 {0} 台其他裝置，{1} 台在線", len(peers), len(on)), tr("、").join(p["name"] for p in on[:8]),
+                tr("用分享的朋友，要接受分享並且連過一次才會出現在這裡"))
+        job.update(tr("檢查 Windows 防火牆…"))
         fw = firewall_allows(port, B.java_exe(m["java"]))
         if fw is True:
-            add("ok", "Windows 防火牆有放行")
+            add("ok", tr("Windows 防火牆有放行"))
         elif fw is False:
-            add("bad", "Windows 防火牆可能擋住了", f"找不到放行連接埠 {port} 的規則", "按右邊的按鈕加規則，Windows 會問你要不要允許", "firewall")
+            add("bad", tr("Windows 防火牆可能擋住了"), tr("找不到放行連接埠 {0} 的規則", port), tr("按右邊的按鈕加規則，Windows 會問你要不要允許"), "firewall")
         else:
-            add("info", "查不到防火牆設定")
-        job.update("檢查 playit…")
+            add("info", tr("查不到防火牆設定"))
+        job.update(tr("檢查 playit…"))
         ps, addr = B.playit_status(), self.cfg.get("playit_address", "")
         if not addr:
-            add("info", "沒有設定 playit 地址", "", "只用 Tailscale 或區網的話不用設")
+            add("info", tr("沒有設定 playit 地址"), "", tr("只用 Tailscale 或區網的話不用設"))
         elif not ps.get("running"):
-            add("bad", "playit 沒有在執行", addr, "到「連線」頁按「啟動 playit」", "playit")
+            add("bad", tr("playit 沒有在執行"), addr, tr("到「連線」頁按「啟動 playit」"), "playit")
         elif local:
-            job.update("從外面繞一圈測試 playit 地址…")
+            job.update(tr("從外面繞一圈測試 playit 地址…"))
             h, pt = resolve_srv(addr)
             r = slp(h, pt, 8)
             if r:
-                add("ok", "playit 地址從外面連得進來", f"{addr}，來回約 {r['ms']} ms")
+                add("ok", tr("playit 地址從外面連得進來"), tr("{0}，來回約 {1} ms", addr, r['ms']))
             else:
-                add("bad", "playit 地址連不進來", addr, f"到 playit 網站確認通道的本機連接埠是 {port}")
-        job.update("檢查白名單和最近的失敗紀錄…")
+                add("bad", tr("playit 地址連不進來"), addr, tr("到 playit 網站確認通道的本機連接埠是 {0}", port))
+        job.update(tr("檢查白名單和最近的失敗紀錄…"))
         name = (friend or "").strip()
         if props.get("white-list") == "true":
             wl = [x.get("name", "").lower() for x in B.read_json(self.sm._pfile(server, "whitelist.json"), []) or []]
             ops = [x.get("name", "").lower() for x in B.read_json(self.sm._pfile(server, "ops.json"), []) or []]
             if name and name.lower() not in wl + ops:
-                add("bad", f"{name} 不在白名單上", "", "到「玩家」分頁加白名單", "players")
+                add("bad", tr("{0} 不在白名單上", name), "", tr("到「玩家」分頁加白名單"), "players")
             elif not name:
-                add("warn", "白名單有開", f"只有名單上的 {len(wl)} 個人能進", "朋友進不來的話，先確認他在名單上")
+                add("warn", tr("白名單有開"), tr("只有名單上的 {0} 個人能進", len(wl)), tr("朋友進不來的話，先確認他在名單上"))
         if name:
             ban = {x.get("name", "").lower() for x in B.read_json(self.sm._pfile(server, "banned-players.json"), []) or []}
             if name.lower() in ban:
-                add("bad", f"{name} 被封鎖了", "", "到「玩家」分頁解除封鎖", "players")
+                add("bad", tr("{0} 被封鎖了", name), "", tr("到「玩家」分頁解除封鎖"), "players")
         if props.get("online-mode") == "true":
-            add("info", "正版驗證有開", "", "朋友如果不是正版帳號就進不來")
+            add("info", tr("正版驗證有開"), "", tr("朋友如果不是正版帳號就進不來"))
         need = []
         if m["type"] == "fabric":
             idx = B.read_json(os.path.join(self.sm.path(server), "mods", B.MOD_INDEX)) or {}
             nm = self.sm.needs_map(idx)
             need = [v.get("title") or v["file"] for k, v in idx.items() if nm[k] == "required"]
-        add("info", f"朋友要用 Minecraft {m['mc_version']}" + ("，而且要裝模組" if need else ""), "、".join(need[:8]),
-            "把「模組」分頁的朋友安裝包傳給他" if need else "")
+        add("info", tr("朋友要用 Minecraft {0}", m['mc_version']) + (tr("，而且要裝模組") if need else ""), tr("、").join(need[:8]),
+            tr("把「模組」分頁的朋友安裝包傳給他") if need else "")
         fails = self.recent_failures(server)
         if name:
             fails = [f for f in fails if f["name"].lower() == name.lower()]
         for f in fails[-6:][::-1]:
-            add("warn", f"{f['time']}　{f['name']} 沒連成功", f"{f['label']}：{f['reason']}", f["fix"])
+            add("warn", tr("{0}　{1} 沒連成功", f['time'], f['name']), tr("{0}：{1}", f['label'], f['reason']), f["fix"])
         if name and not fails and local:
-            add("info", f"伺服器沒有收到 {name} 的連線", "", "代表他還沒連到這台電腦：確認地址沒打錯；用 Tailscale 的話，他要先接受你的分享並打開 Tailscale")
+            add("info", tr("伺服器沒有收到 {0} 的連線", name), "", tr("代表他還沒連到這台電腦：確認地址沒打錯；用 Tailscale 的話，他要先接受你的分享並打開 Tailscale"))
         return {"items": out, "players": self.player_routes(server)}
 
     def recent_failures(self, server):
@@ -863,10 +864,10 @@ class Extras:
         new = B.slug(new)
         src, dst = self.sm.path(name), self.sm.path(new)
         if os.path.exists(dst):
-            raise RuntimeError(f"已經有叫「{new}」的伺服器了")
+            raise RuntimeError(tr("已經有叫「{0}」的伺服器了", new))
         if self.sm.status(name) in ("starting", "stopping"):
-            raise RuntimeError("伺服器正在啟動或關閉，等一下再試")
-        job.update("讀取檔案…")
+            raise RuntimeError(tr("伺服器正在啟動或關閉，等一下再試"))
+        job.update(tr("讀取檔案…"))
         lvl = os.path.basename(self.sm.level_dir(name))
         skip_top = {"logs", "crash-reports", "mcst-playtime.json", "debug", ".fabric"}
         if not with_world:
@@ -881,7 +882,7 @@ class Extras:
         def cp(a, b):
             shutil.copy2(a, b)
             copied[0] += os.path.getsize(b)
-            job.update("複製中…", min(99, copied[0] * 100 / total))
+            job.update(tr("複製中…"), min(99, copied[0] * 100 / total))
             return b
         flushed = self.sm._flush_if_running(name)
         try:
@@ -943,13 +944,13 @@ def tailscale_ping(ip):
     if not got:
         return {}
     g = got[-1]
-    return {"ms": round(float(g[2])), "via": "中繼" if g[1] else "直連"}
+    return {"ms": round(float(g[2])), "via": tr("中繼") if g[1] else tr("直連")}
 
 
 def tailscale_peers():
     try:
         j = json.loads(B._ts("status", "--json"))
-        return [{"name": f"朋友的裝置 {p['TailscaleIPs'][0]}" if p.get("ShareeNode") else p.get("HostName") or "?", "online": bool(p.get("Online"))}
+        return [{"name": tr("朋友的裝置 {0}", p['TailscaleIPs'][0]) if p.get("ShareeNode") else p.get("HostName") or "?", "online": bool(p.get("Online"))}
                 for p in (j.get("Peer") or {}).values() if "funnel-ingress" not in (p.get("HostName") or "")]
     except Exception:
         return []
@@ -1053,9 +1054,9 @@ def add_firewall_rule():
                         f"try{{$p=Start-Process netsh -ArgumentList '{args}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru;exit $p.ExitCode}}catch{{exit 5}}"],
                        capture_output=True, timeout=180, creationflags=B.CREATE_NO_WINDOW)
     if r.returncode == 5:
-        raise RuntimeError("沒有允許，所以沒有加規則")
+        raise RuntimeError(tr("沒有允許，所以沒有加規則"))
     if r.returncode:
-        raise RuntimeError("加防火牆規則失敗")
+        raise RuntimeError(tr("加防火牆規則失敗"))
     return True
 
 
@@ -1093,7 +1094,7 @@ def parse_failures(lines):
         nm, ip, why = m.group(1), re.sub(r":\d+$", "", m.group(2)), m.group(3).strip()
         if why in ("Disconnected", "Quitting") and not out:
             why = "Disconnected"
-        lab, fix = next(((a, b) for rx, a, b in FAIL_REASONS if re.search(rx, why, re.I)), ("斷線", "這是他那邊自己斷的；如果一直發生，請他看 Minecraft 顯示的錯誤訊息，常見原因是模組沒裝齊"))
+        lab, fix = next(((tr(a), tr(b)) for rx, a, b in FAIL_REASONS if re.search(rx, why, re.I)), (tr("斷線"), tr("這是他那邊自己斷的；如果一直發生，請他看 Minecraft 顯示的錯誤訊息，常見原因是模組沒裝齊")))
         e = {"name": nm, "ip": ip, "time": t.group(1) if t else "", "reason": why[:160], "label": lab, "fix": fix}
         if out and out[-1]["name"] == nm and out[-1]["time"] == e["time"]:
             continue       # Disconnecting 和 lost connection 會成對出現
@@ -1117,14 +1118,14 @@ class Notifier:
         c = self.cfg.get("discord") or {}
         ev = dict(EVENT_DEFAULT)
         ev.update({k: bool(v) for k, v in (c.get("events") or {}).items() if k in EVENTS})
-        return {"url": c.get("url", ""), "events": ev, "labels": EVENTS}
+        return {"url": c.get("url", ""), "events": ev, "labels": tr_all(EVENTS)}
 
     def save(self, url=None, events=None):
         c = self.settings()
         if url is not None:
             url = url.strip()
             if url and not WEBHOOK_RE.fullmatch(url):
-                raise RuntimeError("這不是 Discord Webhook 網址（應該像 https://discord.com/api/webhooks/…）")
+                raise RuntimeError(tr("這不是 Discord Webhook 網址（應該像 https://discord.com/api/webhooks/…）"))
             c["url"] = url
         c["events"].update({k: bool(v) for k, v in (events or {}).items() if k in EVENTS})
         self.cfg.set("discord", {"url": c["url"], "events": c["events"]})
@@ -1140,18 +1141,18 @@ class Notifier:
 
     @staticmethod
     def _fmt(kind, server, texts):
-        n = "、".join(dict.fromkeys(texts))
-        return {"start": f"🟢 **{server}** 開服了", "stop": f"⚪ **{server}** 關服了", "join": f"👋 {n} 進入 **{server}**",
-                "leave": f"🚪 {n} 離開 **{server}**", "crash": f"🔴 **{server}** 當機了。{n}",
-                "backup_fail": f"⚠️ **{server}** 自動備份失敗：{n}"}[kind]
+        n = tr("、").join(dict.fromkeys(texts))
+        return {"start": tr("🟢 **{0}** 開服了", server), "stop": tr("⚪ **{0}** 關服了", server), "join": tr("👋 {0} 進入 **{1}**", n, server),
+                "leave": tr("🚪 {0} 離開 **{1}**", n, server), "crash": tr("🔴 **{0}** 當機了。{1}", server, n),
+                "backup_fail": tr("⚠️ **{0}** 自動備份失敗：{1}", server, n)}[kind]
 
     def send(self, content):
         url = self.settings()["url"]
         if not url:
-            raise RuntimeError("還沒設定 Discord Webhook")
+            raise RuntimeError(tr("還沒設定 Discord Webhook"))
         for _ in range(3):
             req = urllib.request.Request(url, method="POST", headers={**B.UA, "Content-Type": "application/json"},
-                                         data=json.dumps({"content": content[:1900], "username": "Minecraft 伺服器", "allowed_mentions": {"parse": []}}).encode())
+                                         data=json.dumps({"content": content[:1900], "username": tr("Minecraft 伺服器"), "allowed_mentions": {"parse": []}}).encode())
             try:
                 urllib.request.urlopen(req, timeout=15).read()
                 return True
@@ -1159,8 +1160,8 @@ class Notifier:
                 if e.code == 429:
                     time.sleep(min(20, float(e.headers.get("Retry-After") or 2)))
                     continue
-                raise RuntimeError("Webhook 已經失效，請重新建立一個" if e.code in (401, 404) else f"Discord 回應錯誤 {e.code}")
-        raise RuntimeError("Discord 太忙，請稍後再試")
+                raise RuntimeError(tr("Webhook 已經失效，請重新建立一個") if e.code in (401, 404) else tr("Discord 回應錯誤 {0}", e.code))
+        raise RuntimeError(tr("Discord 太忙，請稍後再試"))
 
     def _loop(self):
         while True:
@@ -1191,7 +1192,7 @@ def check_update():
     except urllib.error.HTTPError as e:
         if e.code == 404:          # 還沒發布任何版本
             return {"current": VERSION, "configured": True, "newer": False, "latest": VERSION}
-        raise RuntimeError(f"查不到更新（GitHub 回應 {e.code}）")
+        raise RuntimeError(tr("查不到更新（GitHub 回應 {0}）", e.code))
     tag = r.get("tag_name", "").lstrip("vV")
     a = next((x for x in r.get("assets", []) if x["name"] == UPDATE_ASSET), None)
     newer = bool(a and _ver(tag) and _ver(tag) > _ver(VERSION))
@@ -1202,15 +1203,15 @@ def check_update():
 def download_update(job):
     u = check_update()
     if not u["newer"]:
-        raise RuntimeError("已經是最新版了")
+        raise RuntimeError(tr("已經是最新版了"))
     dg = u["asset"].get("digest") or ""
     if not dg.startswith("sha256:"):
-        raise RuntimeError("這個版本沒有附檢查碼，為了安全不自動更新，請到 GitHub 手動下載")
+        raise RuntimeError(tr("這個版本沒有附檢查碼，為了安全不自動更新，請到 GitHub 手動下載"))
     d = os.path.join(B.DIRS["cache"], "update")
     os.makedirs(d, exist_ok=True)
     new = os.path.join(d, "new.exe")
-    B.download(u["asset"]["url"], new, job, f"下載 {u['latest']} 版")
-    job.update("檢查檔案…")
+    B.download(u["asset"]["url"], new, job, tr("下載 {0} 版", u['latest']))
+    job.update(tr("檢查檔案…"))
     h = hashlib.sha256()
     with open(new, "rb") as f:
         head = f.read(2)
@@ -1219,14 +1220,14 @@ def download_update(job):
             h.update(c)
     if head != b"MZ" or h.hexdigest() != dg[7:].lower():
         os.remove(new)
-        raise RuntimeError("下載的檔案跟官方的檢查碼不一樣，已經刪掉，沒有更新")
+        raise RuntimeError(tr("下載的檔案跟官方的檢查碼不一樣，已經刪掉，沒有更新"))
     return {"path": new, "version": u["latest"]}
 
 
 def launch_swap(new, target, start_args=""):
     """背景小程式：等這個工具完全結束 -> 舊版改名備份 -> 換上新版 -> 打開。換失敗就把舊版開回來。"""
     q = lambda s: "'" + s.replace("'", "''") + "'"
-    old = os.path.join(os.path.dirname(target), "舊版備份.exe")
+    old = os.path.join(os.path.dirname(target), "舊版備份.exe" if get_lang() == "zh-TW" else "previous-version.exe")
     ps = (f"$n={q(new)};$t={q(target)};$o={q(old)};"
           "Get-ChildItem Env:|?{$_.Name -like '_PYI*' -or $_.Name -like '_MEI*'}|%{Remove-Item \"Env:$($_.Name)\"};$env:PYINSTALLER_RESET_ENVIRONMENT='1';"
           # 執行中的 exe 也能被改名，所以要先確認它真的關掉了；兩分鐘還沒關就放棄更新

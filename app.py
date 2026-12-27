@@ -16,6 +16,8 @@ import webview
 
 import backend as B
 import extras as X
+import i18n
+from i18n import tr, tr_all
 from version import VERSION
 
 
@@ -82,7 +84,7 @@ class RemoteServer:
     def _handler(self):
         rs = self
         sm = self.api._servers
-        page = open(resource("ui/remote.html"), encoding="utf-8").read()
+        raw_page = open(resource("ui/remote.html"), encoding="utf-8").read()
 
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -106,11 +108,11 @@ class RemoteServer:
                 u = urllib.parse.urlparse(self.path)
                 q = urllib.parse.parse_qs(u.query)
                 if not self._auth(q):
-                    return self._send(403, "<h3>連結無效（密碼不對）。請在開服工具的「連線」分頁重新掃 QR code。</h3>",
+                    return self._send(403, tr("<h3>連結無效（密碼不對）。請在開服工具的「連線」分頁重新掃 QR code。</h3>"),
                                       "text/html; charset=utf-8")
                 try:
                     if u.path == "/":
-                        return self._send(200, page, "text/html; charset=utf-8")
+                        return self._send(200, i18n.localize_html(raw_page), "text/html; charset=utf-8")
                     if u.path == "/api/servers":
                         return self._send(200, sm.list())
                     if u.path == "/api/log":
@@ -129,7 +131,7 @@ class RemoteServer:
                     body = json.loads(self.rfile.read(n) or b"{}")
                     name = body.get("name")
                     if u.path == "/api/start":
-                        rs.api._jobs.start(f"啟動 {name}", sm.start, name)
+                        rs.api._jobs.start(tr("啟動 {0}", name), sm.start, name)
                         return self._send(200, {"ok": True})
                     if u.path == "/api/stop":
                         threading.Thread(target=sm.stop, args=(name,), daemon=True).start()
@@ -153,6 +155,7 @@ class Api:
         self._jobs = B.Jobs()
         self._extras = X.Extras(self._cfg, self._servers, self._library, self._packs)
         self._quit = None
+        self._on_lang = None
         self._remote = RemoteServer(self)
         self._window = None
 
@@ -167,9 +170,23 @@ class Api:
             return {"ok": False, "error": str(e) or e.__class__.__name__}
 
     def info(self):
-        return self._ok({"root": B.ROOT, "app": B.APP_NAME, "prop_fields": B.PROP_FIELDS,
+        return self._ok({"root": B.ROOT, "app": tr(B.APP_NAME), "prop_fields": tr_all(B.PROP_FIELDS),
+                         "lang": i18n.get_lang(), "langs": i18n.LANGS,
                          "config": self._cfg.data, "javas": B.installed_javas(), "version": VERSION,
                          "needs_setup": not self._cfg.get("setup_done") and not self._servers.list()})
+
+    def set_language(self, lang):
+        """換語言。回傳要改開的頁面，介面自己重新載入，伺服器不受影響。"""
+        def go():
+            if lang not in i18n.LANGS:
+                raise RuntimeError(tr("未知設定"))
+            i18n.set_lang(lang)
+            self._cfg.set("language", lang)
+            page = os.path.basename(ui_page())
+            if self._on_lang:
+                self._on_lang()
+            return page
+        return self._wrap(go)
 
     def job(self, jid):
         return self._ok(self._jobs.get(jid))
@@ -196,11 +213,11 @@ class Api:
 
     def pick_files(self, kind="any", multiple=True, folder=False):
         types = {
-            "zip": ("壓縮檔 (*.zip)", "所有檔案 (*.*)"),
-            "jar": ("模組 (*.jar)", "所有檔案 (*.*)"),
-            "datapack": ("資料包 (*.zip)", "所有檔案 (*.*)"),
-            "any": ("所有檔案 (*.*)",),
-            "drop": ("模組、地圖、資料包 (*.jar;*.zip;*.mrpack)", "所有檔案 (*.*)"),
+            "zip": (tr("壓縮檔 (*.zip)"), tr("所有檔案 (*.*)")),
+            "jar": (tr("模組 (*.jar)"), tr("所有檔案 (*.*)")),
+            "datapack": (tr("資料包 (*.zip)"), tr("所有檔案 (*.*)")),
+            "any": (tr("所有檔案 (*.*)"),),
+            "drop": (tr("模組地圖資料包 (*.jar;*.zip;*.mrpack)"), tr("所有檔案 (*.*)")),
         }[kind]
         FD = getattr(webview, "FileDialog", None)
         if folder:
@@ -214,7 +231,7 @@ class Api:
     def save_file(self, default_name):
         FD = getattr(webview, "FileDialog", None)
         mode = FD.SAVE if FD else webview.SAVE_DIALOG
-        res = self._window.create_file_dialog(mode, save_filename=default_name, file_types=("壓縮檔 (*.zip)",))
+        res = self._window.create_file_dialog(mode, save_filename=default_name, file_types=(tr("壓縮檔 (*.zip)"),))
         if isinstance(res, (list, tuple)):
             res = res[0] if res else None
         return self._ok(res)
@@ -240,7 +257,7 @@ class Api:
     def create_server(self, opts):
         if opts.get("eula"):
             self._cfg.set("eula_accepted", True)
-        jid = self._jobs.start(f"建立伺服器 {opts.get('name')}", self._servers.create,
+        jid = self._jobs.start(tr("建立伺服器 {0}", opts.get('name')), self._servers.create,
                               opts["name"], opts["kind"], opts["mc"], opts.get("ram_mb", 4096),
                               opts.get("world_mode", "new"), opts.get("world_ref"), opts.get("seed", ""),
                               opts.get("props"), bool(opts.get("eula")), opts.get("datapacks") or [])
@@ -249,12 +266,12 @@ class Api:
     def accept_eula(self, name):
         def go():
             with open(os.path.join(self._servers.path(name), "eula.txt"), "w", encoding="utf-8") as f:
-                f.write("# 使用者在工具裡勾選同意 https://aka.ms/MinecraftEULA\neula=true\n")
+                f.write(tr("# 使用者在工具裡勾選同意 https://aka.ms/MinecraftEULA\neula=true\n"))
             self._cfg.set("eula_accepted", True)
         return self._wrap(go)
 
     def start_server(self, name):
-        return self._ok(self._jobs.start(f"啟動 {name}", self._servers.start, name))
+        return self._ok(self._jobs.start(tr("啟動 {0}", name), self._servers.start, name))
 
     def stop_server(self, name):
         threading.Thread(target=self._servers.stop, args=(name,), daemon=True).start()
@@ -308,18 +325,18 @@ class Api:
 
     # ------------------------------------------------ 拖檔案、貼連結
     def analyze_files(self, paths, server=None):
-        return self._ok(self._jobs.start("檢查檔案", lambda job: self._extras.analyze(paths, server)))
+        return self._ok(self._jobs.start(tr("檢查檔案"), lambda job: self._extras.analyze(paths, server)))
 
     def apply_files(self, server, items):
-        return self._ok(self._jobs.start("安裝檔案", self._extras.apply, server, items))
+        return self._ok(self._jobs.start(tr("安裝檔案"), self._extras.apply, server, items))
 
     def resolve_links(self, text, mc=None, kind=None):
-        return self._ok(self._jobs.start("讀取模組連結", self._extras.resolve_links, text, mc, kind))
+        return self._ok(self._jobs.start(tr("讀取模組連結"), self._extras.resolve_links, text, mc, kind))
 
     def install_links(self, opts):
         if opts.get("eula"):
             self._cfg.set("eula_accepted", True)
-        return self._ok(self._jobs.start("安裝連結裡的模組", self._extras.install_links, opts["text"], opts.get("mc"), opts.get("kind"),
+        return self._ok(self._jobs.start(tr("安裝連結裡的模組"), self._extras.install_links, opts["text"], opts.get("mc"), opts.get("kind"),
                                          opts.get("server"), opts.get("name"), opts.get("ram_mb", 4096), bool(opts.get("eula"))))
 
     def pending_mods(self, name):
@@ -333,21 +350,21 @@ class Api:
             r = self._extras.install_missing(job, name)
             self._servers.client_pack_refresh(name)
             return r
-        return self._ok(self._jobs.start("補齊前置模組", run))
+        return self._ok(self._jobs.start(tr("補齊前置模組"), run))
 
     # ------------------------------------------------ 複製伺服器
     def clone_server(self, name, new, with_world=True):
-        return self._ok(self._jobs.start(f"複製 {name}", self._extras.clone, name, new, bool(with_world)))
+        return self._ok(self._jobs.start(tr("複製 {0}", name), self._extras.clone, name, new, bool(with_world)))
 
     # ------------------------------------------------ 連線檢查
     def check_connection(self, name, friend=None):
-        return self._ok(self._jobs.start("連線檢查", self._extras.check_connection, name, friend))
+        return self._ok(self._jobs.start(tr("連線檢查"), self._extras.check_connection, name, friend))
 
     def player_routes(self, name):
         return self._wrap(self._extras.player_routes, name)
 
     def add_firewall_rule(self):
-        return self._ok(self._jobs.start("加防火牆規則", lambda job: X.add_firewall_rule()))
+        return self._ok(self._jobs.start(tr("加防火牆規則"), lambda job: X.add_firewall_rule()))
 
     # ------------------------------------------------ Discord
     def discord_settings(self):
@@ -357,7 +374,7 @@ class Api:
         return self._wrap(self._extras.notifier.save, url, events)
 
     def test_discord(self):
-        return self._wrap(self._extras.notifier.send, "✅ 開服工具的通知設定成功，之後伺服器有動靜會在這裡告訴你")
+        return self._wrap(self._extras.notifier.send, tr("✅ 開服工具的通知設定成功，之後伺服器有動靜會在這裡告訴你"))
 
     # ------------------------------------------------ 更新
     def check_update(self):
@@ -366,16 +383,16 @@ class Api:
     def install_update(self):
         def run(job):
             if not getattr(sys, "frozen", False):
-                raise RuntimeError("要用打包好的 exe 才能自動更新")
+                raise RuntimeError(tr("要用打包好的 exe 才能自動更新"))
             if self._jobs.active_count(exclude=job):
-                raise RuntimeError("還有其他工作在進行，做完再更新")
+                raise RuntimeError(tr("還有其他工作在進行，做完再更新"))
             u = X.download_update(job)
-            job.update("安全關閉伺服器，準備重開…")
+            job.update(tr("安全關閉伺服器，準備重開…"))
             self._servers.stop_all()
             X.launch_swap(u["path"], sys.executable)
             threading.Timer(1.5, self._quit).start()
             return u["version"]
-        return self._ok(self._jobs.start("更新開服工具", run))
+        return self._ok(self._jobs.start(tr("更新開服工具"), run))
 
     # ------------------------------------------------ 第一次使用
     def setup_info(self):
@@ -394,16 +411,19 @@ class Api:
     def setup_root(self, path):
         def go():
             if self._servers.list():
-                raise RuntimeError("已經有伺服器了，不能換資料夾")
+                raise RuntimeError(tr("已經有伺服器了，不能換資料夾"))
             B.set_root(path)
+            lang = self._cfg.get("language")
             self._cfg.__init__()      # 重新讀新資料夾裡的設定
+            if lang:
+                self._cfg.set("language", lang)
             return B.ROOT
         return self._wrap(go)
 
     def finish_setup(self, opts):
         def go():
             if not opts.get("eula"):
-                raise RuntimeError("要同意 Minecraft EULA 才能開服")
+                raise RuntimeError(tr("要同意 Minecraft EULA 才能開服"))
             self._cfg.set("eula_accepted", True)
             self._cfg.set("default_ram_mb", int(opts.get("ram_mb") or 4096))
             if opts.get("mode") in ("playit", "tailscale", "lan"):
@@ -418,18 +438,18 @@ class Api:
         return self._wrap(self._library.list)
 
     def save_world(self, name, label):
-        return self._ok(self._jobs.start(f"存檔 {name}", self._servers.save_world, name, label))
+        return self._ok(self._jobs.start(tr("存檔 {0}", name), self._servers.save_world, name, label))
 
     def replace_world(self, name, wid=None, file_path=None):
-        return self._ok(self._jobs.start(f"更換 {name} 的地圖", self._servers.replace_world, name, wid, file_path))
+        return self._ok(self._jobs.start(tr("更換 {0} 的地圖", name), self._servers.replace_world, name, wid, file_path))
 
     def import_world(self, path, label=""):
         def run(job):
             if os.path.isfile(path):
                 return self._library.add_from_zip(path, label, job)
             return self._library.add_from_folder(path, label or os.path.basename(path.rstrip("\\/")),
-                                                f"匯入：{path}", job)
-        return self._ok(self._jobs.start("匯入地圖", run))
+                                                tr("匯入：{0}", path), job)
+        return self._ok(self._jobs.start(tr("匯入地圖"), run))
 
     def rename_world(self, wid, label):
         return self._wrap(self._library.rename, wid, label)
@@ -441,7 +461,7 @@ class Api:
         return self._wrap(self._library.export, wid, dest)
 
     def regenerate_world(self, name, backup=True, random_seed=True):
-        return self._ok(self._jobs.start(f"幫 {name} 換新地圖", self._servers.regenerate_world, name,
+        return self._ok(self._jobs.start(tr("幫 {0} 換新地圖", name), self._servers.regenerate_world, name,
                                          bool(backup), bool(random_seed)))
 
     # ------------------------------------------------ Modrinth / 轉換
@@ -449,7 +469,7 @@ class Api:
         return self._wrap(B.modrinth_search, query, kind, mc, offset, server_type)
 
     def install_plugin(self, name, project_id):
-        return self._ok(self._jobs.start("安裝插件", self._servers.install_plugin, name, project_id))
+        return self._ok(self._jobs.start(tr("安裝插件"), self._servers.install_plugin, name, project_id))
 
     def server_supported(self, kind, mc):
         def go():
@@ -464,13 +484,13 @@ class Api:
         return self._wrap(go)
 
     def install_mod(self, name, project_id):
-        return self._ok(self._jobs.start("安裝模組", self._servers.install_mod, name, project_id))
+        return self._ok(self._jobs.start(tr("安裝模組"), self._servers.install_mod, name, project_id))
 
     def modrinth_pack(self, project_id, mc=None):
-        return self._ok(self._jobs.start("下載資料包", B.modrinth_datapack_to_library, self._packs, project_id, mc))
+        return self._ok(self._jobs.start(tr("下載資料包"), B.modrinth_datapack_to_library, self._packs, project_id, mc))
 
     def convert_server(self, name, to):
-        return self._ok(self._jobs.start("轉換伺服器", self._servers.convert, name, to))
+        return self._ok(self._jobs.start(tr("轉換伺服器"), self._servers.convert, name, to))
 
     # ------------------------------------------------ 玩家 / 升級 / 自動化
     def players_info(self, name):
@@ -483,7 +503,7 @@ class Api:
         return self._wrap(self._servers.upgrade_targets, name)
 
     def upgrade_server(self, name, new_mc):
-        return self._ok(self._jobs.start(f"升級 {name}", self._servers.upgrade, name, new_mc))
+        return self._ok(self._jobs.start(tr("升級 {0}", name), self._servers.upgrade, name, new_mc))
 
     def get_automation(self, name):
         return self._wrap(self._servers.automation, name)
@@ -496,7 +516,7 @@ class Api:
             a = self._servers.automation(name)
             self._servers.auto_backup(name, a["backup_keep"])
             return True
-        return self._ok(self._jobs.start("備份地圖", run))
+        return self._ok(self._jobs.start(tr("備份地圖"), run))
 
     # ------------------------------------------------ 遊戲規則 / 當機原因 / 預先生成 / 遊玩時間
     def gamerules(self, name):
@@ -512,7 +532,7 @@ class Api:
         return self._wrap(self._servers.pregen_status, name)
 
     def pregen_install(self, name):
-        return self._ok(self._jobs.start("安裝 Chunky", self._servers.pregen_install, name))
+        return self._ok(self._jobs.start(tr("安裝 Chunky"), self._servers.pregen_install, name))
 
     def pregen_cmd(self, name, action, radius=1000):
         return self._wrap(self._servers.pregen_cmd, name, action, radius)
@@ -533,7 +553,7 @@ class Api:
             elif key in ("close_to_tray", "info_show_playtime"):
                 self._cfg.set(key, bool(value))
             else:
-                raise RuntimeError("未知設定")
+                raise RuntimeError(tr("未知設定"))
         return self._wrap(go)
 
     # ------------------------------------------------ 朋友安裝包
@@ -544,7 +564,7 @@ class Api:
         return self._wrap(go)
 
     def build_client_pack(self, name):
-        return self._ok(self._jobs.start("產生朋友安裝包", self._servers.build_client_pack, name))
+        return self._ok(self._jobs.start(tr("產生朋友安裝包"), self._servers.build_client_pack, name))
 
     def client_pack_info(self, name):
         return self._wrap(lambda: self._servers.meta(name).get("client_pack"))
@@ -553,7 +573,7 @@ class Api:
     def install_modpack(self, project_id, name="", ram_mb=6144, eula=False):
         if eula:
             self._cfg.set("eula_accepted", True)
-        return self._ok(self._jobs.start("安裝模組包", self._servers.install_modpack, name, project_id, int(ram_mb), bool(eula)))
+        return self._ok(self._jobs.start(tr("安裝模組包"), self._servers.install_modpack, name, project_id, int(ram_mb), bool(eula)))
 
     # ------------------------------------------------ 手機遠端 / 資訊頁
     def remote_info(self):
@@ -674,7 +694,7 @@ class Api:
         return self._wrap(self._servers.remove_addon, name, what, fn)
 
     def host_resource_pack(self, path):
-        return self._ok(self._jobs.start("把材質包變成連結", B.host_resource_pack, path))
+        return self._ok(self._jobs.start(tr("把材質包變成連結"), B.host_resource_pack, path))
 
     def funnel_status(self):
         return self._wrap(B.funnel_status)
@@ -688,7 +708,7 @@ class Api:
         return self._wrap(go)
 
     def resource_pack_sha1(self, url):
-        return self._ok(self._jobs.start("計算材質包 SHA1", B.resource_pack_sha1, url))
+        return self._ok(self._jobs.start(tr("計算材質包 SHA1"), B.resource_pack_sha1, url))
 
     # ------------------------------------------------ 連線
     def connection_info(self):
@@ -708,13 +728,13 @@ class Api:
     def launch_playit(self):
         """啟動 playit 背景服務；還沒綁定帳號的話打開綁定網址。"""
         def run(job):
-            job.update("啟動 playit 背景服務…")
+            job.update(tr("啟動 playit 背景服務…"))
             url = B.playit_begin_claim(job)
             if url:
                 webbrowser.open(url)
                 return {"claim_url": url}
             return {"claim_url": None}
-        return self._ok(self._jobs.start("開啟 playit.gg", run))
+        return self._ok(self._jobs.start(tr("開啟 playit.gg"), run))
 
     def stop_playit(self):
         return self._wrap(B.playit_stop_daemon)
@@ -742,13 +762,13 @@ def set_autostart(on):
         return
     exe = sys.executable if getattr(sys, "frozen", False) else None
     if not exe:
-        raise RuntimeError("要用打包好的 MC開服工具.exe 才能設定開機啟動")
+        raise RuntimeError(tr("要用打包好的 MC開服工具.exe 才能設定開機啟動"))
     ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
           f"$s.TargetPath='{exe}';$s.Arguments='--minimized';$s.WorkingDirectory='{os.path.dirname(exe)}';"
           f"$s.IconLocation='{exe}';$s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, creationflags=B.CREATE_NO_WINDOW)
     if not os.path.exists(lnk):
-        raise RuntimeError("建立開機啟動捷徑失敗")
+        raise RuntimeError(tr("建立開機啟動捷徑失敗"))
 
 
 INSTANCE_PORT = int(os.environ.get("MCST_INSTANCE_PORT") or 25599)
@@ -764,12 +784,25 @@ def other_instance_running():
         return False
 
 
+def ui_page():
+    """目前語言的主介面。英文版從中文版即時產生，放在同一個資料夾。"""
+    src = resource("ui/index.html")
+    lang = i18n.get_lang()
+    if lang == "zh-TW":
+        return src
+    dst = resource(f"ui/index.{lang}.html")
+    with open(src, encoding="utf-8") as f, open(dst, "w", encoding="utf-8") as o:
+        o.write(i18n.localize_html(f.read()))
+    return dst
+
+
 def main():
     if other_instance_running():
         return
     minimized = "--minimized" in sys.argv
     api = Api()
-    window = webview.create_window(B.APP_NAME, resource("ui/index.html"), js_api=api, hidden=minimized,
+    i18n.set_lang(api._cfg.get("language"))
+    window = webview.create_window(tr(B.APP_NAME), ui_page(), js_api=api, hidden=minimized,
                                    width=1240, height=820, min_size=(980, 640), background_color="#15171c")
     api._window = window
     state = {"quitting": False, "tray": None, "notified": False}
@@ -820,9 +853,13 @@ def main():
             def probe():
                 time.sleep(4)
                 r = window.evaluate_js("JSON.stringify({v:S.info&&S.info.version,setup:document.querySelector('#mSetup').classList.contains('on'),"
-                                       "toasts:document.querySelector('#toasts').innerText})")
+                                       "title:document.querySelector('.brand').innerText,toasts:document.querySelector('#toasts').innerText})")
+                state["probe"] = state.get("probe", []) + [{"lang": i18n.get_lang(), "ui": r, "drop": drop_ok, "root": B.ROOT}]
+                if len(state["probe"]) == 1:       # 換一種語言再看一次
+                    window.evaluate_js(f"setLang({json.dumps('zh-TW' if i18n.get_lang() == 'en' else 'en')})")
+                    return
                 with open(out, "w", encoding="utf-8") as f:
-                    f.write(json.dumps({"ui": r, "drop": drop_ok, "root": B.ROOT}, ensure_ascii=False))
+                    json.dump(state["probe"], f, ensure_ascii=False)
                 quit_all()
             threading.Thread(target=probe, daemon=True).start()
     window.events.loaded += on_loaded
@@ -833,9 +870,9 @@ def main():
             from PIL import Image
             img = Image.open(resource("icon.ico"))
             menu = pystray.Menu(
-                pystray.MenuItem("打開 MC 開服工具", lambda *_: (window.show(), window.restore()), default=True),
-                pystray.MenuItem("結束（會先安全關服）", quit_all))
-            icon = pystray.Icon("mcst", img, B.APP_NAME, menu)
+                pystray.MenuItem(lambda _: tr("打開 MC 開服工具"), lambda *_: (window.show(), window.restore()), default=True),
+                pystray.MenuItem(lambda _: tr("結束（會先安全關服）"), quit_all))
+            icon = pystray.Icon("mcst", img, tr(B.APP_NAME), menu)
             state["tray"] = icon
             icon.run()
         except Exception:
@@ -848,7 +885,7 @@ def main():
             if not state["notified"]:
                 state["notified"] = True
                 try:
-                    state["tray"].notify("工具縮到右下角了，伺服器會繼續執行。要完全結束請在圖示上按右鍵 → 結束。", B.APP_NAME)
+                    state["tray"].notify(tr("工具縮到右下角了，伺服器會繼續執行。要完全結束請在圖示上按右鍵 → 結束。"), tr(B.APP_NAME))
                 except Exception:
                     pass
             return False
@@ -858,7 +895,7 @@ def main():
         if not running:
             return True
         ok = window.create_confirmation_dialog(
-            "還有伺服器在執行", "關閉程式會先安全地關掉：" + "、".join(running) + "\n確定要關閉嗎？")
+            tr("還有伺服器在執行"), tr("關閉程式會先安全地關掉：") + tr("、").join(running) + tr("\n確定要關閉嗎？"))
         if not ok:
             return False
         api._servers.stop_all()
@@ -874,7 +911,7 @@ def main():
         for srv in api._servers.list():
             try:
                 if api._servers.automation(srv["name"]).get("start_with_tool") and srv["status"] == "stopped":
-                    api._jobs.start(f"自動開服 {srv['name']}", api._servers.start, srv["name"])
+                    api._jobs.start(tr("自動開服 {0}", srv['name']), api._servers.start, srv["name"])
             except Exception:
                 pass
     threading.Thread(target=autostart_servers, daemon=True).start()
@@ -885,8 +922,18 @@ def main():
         pass
     B.INFO["enabled"] = lambda: bool(api._cfg.get("info_page", False))
     B.INFO["provider"] = api.info_data
+
+    def on_lang():
+        with open(resource("ui/info.html"), encoding="utf-8") as f:
+            B.INFO["html"] = i18n.localize_html(f.read())
+        window.set_title(tr(B.APP_NAME))
+        if state["tray"]:
+            state["tray"].title = tr(B.APP_NAME)
+            state["tray"].update_menu()
+    api._on_lang = on_lang
     try:
-        B.INFO["html"] = open(resource("ui/info.html"), encoding="utf-8").read()
+        with open(resource("ui/info.html"), encoding="utf-8") as f:
+            B.INFO["html"] = i18n.localize_html(f.read())
     except Exception:
         pass
     try:

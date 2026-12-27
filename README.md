@@ -1,12 +1,14 @@
 # MC 開服工具
 
+繁體中文 | [English](README.en.md)
+
 在 Windows 上開 Minecraft Java 版伺服器用的。選版本、按開服，Java 會自己下載好，地圖和模組也在同一個視窗裡管。
 
 ![主控台](docs/screenshot.png)
 
 我自己開服給朋友玩，每次都卡在一樣的地方：這個版本要裝哪個 Java、server.properties 又要重改一遍、舊地圖不知道放到哪去了。後來家裡換了網路，路由器不能設轉發，朋友直接連不進來。這個工具就是把這些事一件一件處理掉之後長出來的。
 
-目前只有 Windows 64 位元版，介面是中文。不支援基岩版，也不支援 Forge 和 NeoForge。
+目前只有 Windows 64 位元版，介面有繁體中文和英文。不支援基岩版，也不支援 Forge 和 NeoForge。
 
 ## 安裝
 
@@ -98,6 +100,10 @@ Fabric 伺服器的模組會標「朋友要裝」「可選」「朋友不用裝�
 - 記憶體、CPU、TPS 和每個人的遊玩時間
 - 當機自動重開、沒人在線自動關服、開機自動開服
 
+### 換語言
+
+左下角可以切換繁體中文和英文，馬上生效，正在跑的伺服器不受影響。第一次打開時會照 Windows 的語言選。朋友資訊頁和手機遙控頁也會跟著換。
+
 ### 用手機開關服
 
 手機裝 Tailscale，登入跟電腦同一個帳號，掃「連線」分頁的 QR code，就能開關伺服器、看主控台和下指令。
@@ -158,11 +164,21 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `backend.py` | 下載、開關服、地圖、模組、備份 |
 | `extras.py` | 拖檔案、貼連結、連線檢查、複製、Discord、自動更新 |
 | `version.py` | 版本號和更新來源，發新版前記得改 |
+| `i18n.py`、`lang/en.json` | 介面語言和英文對照表 |
+| `check_lang.py` | 檢查有沒有漏翻的句子，打包前會自動跑 |
 | `ui/index.html` | 主介面 |
 | `ui/remote.html`、`ui/info.html` | 手機遙控頁、朋友資訊頁 |
 | `selftest.py` | 真的開一台伺服器從頭跑到尾，會下載檔案並替你同意 EULA |
 
 介面用 [pywebview](https://pywebview.flowrl.com/) 顯示，沒有用前端框架，改 HTML 重開就看得到。
+
+### 改文字或加語言
+
+程式裡直接寫中文就好。Python 用 `tr("…{0}…", 變數)` 包起來，HTML 照常寫。新增的句子要在 `lang/en.json` 補上英文，跑 `python check_lang.py` 會告訴你缺哪幾句。
+
+要加別的語言，就照 `lang/en.json` 翻一份，再到 `i18n.py` 的 `LANGS` 加一行。
+
+### 發新版
 
 先改 `version.py` 的版本號，再推一個同號、`v` 開頭的 tag（例如 `v1.1.0`），GitHub Actions 會打包好放上 Releases。
 

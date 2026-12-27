@@ -21,6 +21,8 @@ import urllib.request
 import uuid
 import zipfile
 
+from i18n import tr, tr_all
+
 try:
     from send2trash import send2trash
 except Exception:  # pragma: no cover
@@ -75,9 +77,9 @@ def set_root(path):
     path = os.path.abspath(path)
     low = path.lower()
     if "onedrive" in low:
-        raise RuntimeError("不要放在 OneDrive 裡，同步會跟伺服器搶檔案，地圖可能會壞掉")
+        raise RuntimeError(tr("不要放在 OneDrive 裡，同步會跟伺服器搶檔案，地圖可能會壞掉"))
     if low.startswith((os.environ.get("ProgramFiles", "c:\\program files").lower(), os.environ.get("SystemRoot", "c:\\windows").lower())):
-        raise RuntimeError("這個資料夾需要系統管理員權限，請換一個")
+        raise RuntimeError(tr("這個資料夾需要系統管理員權限，請換一個"))
     if os.path.isdir(path) and os.listdir(path) and not os.path.exists(os.path.join(path, "data", "config.json")):
         path = os.path.join(path, "MinecraftServers")     # 選到有東西的資料夾就在裡面開一個新的
     if os.path.normcase(path) == os.path.normcase(os.path.abspath(ROOT)):
@@ -89,7 +91,7 @@ def set_root(path):
         open(t, "w").close()
         os.remove(t)
     except OSError:
-        raise RuntimeError("沒辦法在這個資料夾裡寫檔案，請換一個")
+        raise RuntimeError(tr("沒辦法在這個資料夾裡寫檔案，請換一個"))
     old_root, old = ROOT, dict(DIRS)
     ROOT = path
     for k in DIRS:
@@ -222,7 +224,8 @@ def servers_dat(entries):
     return out
 
 
-def download(url, dest, job=None, label="下載中"):
+def download(url, dest, job=None, label=None):
+    label = label or tr("下載中")
     req = urllib.request.Request(url, headers=UA)
     tmp = dest + ".part"
     with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
@@ -301,7 +304,7 @@ class Job:
     def __init__(self, title):
         self.id = uuid.uuid4().hex[:8]
         self.title = title
-        self.message = "準備中…"
+        self.message = tr("準備中…")
         self.progress = None
         self.done = False
         self.error = None
@@ -326,7 +329,7 @@ class Jobs:
         def run():
             try:
                 job.result = fn(job, *args, **kw)
-                job.message = "完成"
+                job.message = tr("完成")
                 job.progress = 100
             except Exception as e:  # 顯示給使用者
                 job.error = str(e) or e.__class__.__name__
@@ -366,7 +369,7 @@ class Versions:
         except Exception:
             self._manifest = read_json(cache)
             if not self._manifest:
-                raise RuntimeError("抓不到 Minecraft 版本清單，請確認網路連線")
+                raise RuntimeError(tr("抓不到 Minecraft 版本清單，請確認網路連線"))
         self._manifest_time = time.time()
         return self._manifest
 
@@ -386,12 +389,12 @@ class Versions:
         if not data:
             entry = next((v for v in self.manifest()["versions"] if v["id"] == mc), None)
             if not entry:
-                raise RuntimeError(f"找不到版本 {mc}")
+                raise RuntimeError(tr("找不到版本 {0}", mc))
             data = http_json(entry["url"])
             write_json(cache, data)
         server = (data.get("downloads") or {}).get("server")
         if not server:
-            raise RuntimeError(f"{mc} 沒有官方伺服器檔（太舊的版本）")
+            raise RuntimeError(tr("{0} 沒有官方伺服器檔（太舊的版本）", mc))
         java = (data.get("javaVersion") or {}).get("majorVersion", 8)
         res = {"id": mc, "server_url": server["url"], "server_sha1": server["sha1"], "java": java}
         self._info[mc] = res
@@ -400,7 +403,7 @@ class Versions:
     def fabric_loader(self, mc, want=None):
         loaders = http_json(f"{FABRIC_META}/versions/loader/{mc}")
         if not loaders:
-            raise RuntimeError(f"Fabric 不支援 {mc}")
+            raise RuntimeError(tr("Fabric 不支援 {0}", mc))
         stable = [l for l in loaders if l["loader"].get("stable")] or loaders
         if want:
             exact = [l for l in loaders if l["loader"]["version"] == want]
@@ -449,7 +452,7 @@ class Versions:
     def paper_build(self, mc):
         builds = http_json(f"{PAPER_FILL}/versions/{mc}/builds")
         if not builds:
-            raise RuntimeError(f"Paper 沒有 {mc} 的版本")
+            raise RuntimeError(tr("Paper 沒有 {0} 的版本", mc))
         stable = [b for b in builds if b.get("channel") == "STABLE"]
         b = (stable or builds)[0]
         d = b["downloads"]["server:default"]
@@ -460,7 +463,7 @@ class Versions:
         info = http_json(f"{PURPUR_API}/{mc}")
         build = (info.get("builds") or {}).get("latest")
         if not build:
-            raise RuntimeError(f"Purpur 沒有 {mc} 的版本")
+            raise RuntimeError(tr("Purpur 沒有 {0} 的版本", mc))
         md5 = None
         try:
             md5 = http_json(f"{PURPUR_API}/{mc}/{build}").get("md5")
@@ -510,19 +513,19 @@ def ensure_java(major, job=None):
     if os.path.exists(exe):
         return exe
     if os.name != "nt":
-        raise RuntimeError("只支援 Windows")
+        raise RuntimeError(tr("只支援 Windows"))
     zpath = os.path.join(DIRS["cache"], f"java{major}.zip")
     last_err = None
     for img in ("jre", "jdk"):
         try:
-            download(ADOPTIUM.format(v=major, img=img), zpath, job, f"下載 Java {major}")
+            download(ADOPTIUM.format(v=major, img=img), zpath, job, tr("下載 Java {0}", major))
             break
         except Exception as e:
             last_err = e
     else:
-        raise RuntimeError(f"下載 Java {major} 失敗：{last_err}")
+        raise RuntimeError(tr("下載 Java {0} 失敗：{1}", major, last_err))
     if job:
-        job.update(f"解壓縮 Java {major}…")
+        job.update(tr("解壓縮 Java {0}…", major))
     target = os.path.join(DIRS["java"], str(major))
     tmp = target + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -535,7 +538,7 @@ def ensure_java(major, job=None):
     shutil.rmtree(tmp, ignore_errors=True)
     os.remove(zpath)
     if not os.path.exists(exe):
-        raise RuntimeError("Java 解壓後找不到 java.exe")
+        raise RuntimeError(tr("Java 解壓後找不到 java.exe"))
     return exe
 
 
@@ -555,7 +558,7 @@ def read_props(path):
 
 
 def write_props(path, props):
-    lines = ["#Minecraft server properties", f"#由 {APP_NAME} 寫入 {now_str()}"]
+    lines = ["#Minecraft server properties", tr("#由 {0} 寫入 {1}", tr(APP_NAME), now_str())]
     for k, v in props.items():
         v = "" if v is None else str(v)
         v = v.replace("\\", "\\\\").replace(":", "\\:").replace("=", "\\=") if k == "motd" else v.replace(":", "\\:")
@@ -656,12 +659,12 @@ class WorldLibrary:
     def add_from_folder(self, world_dir, label, source, job=None, mc_version=None, extra=None, extra_dims=None):
         root = find_world_root(world_dir)
         if not root:
-            raise RuntimeError("這個資料夾裡找不到 level.dat，不像是 Minecraft 地圖")
+            raise RuntimeError(tr("這個資料夾裡找不到 level.dat，不像是 Minecraft 地圖"))
         try:
             with open(os.path.join(root, "level.dat"), "rb") as f:
                 li = level_info(f.read())
         except PermissionError:
-            raise RuntimeError("沒有權限讀取這張地圖（檔案可能被別的程式鎖住，或屬於其他使用者）")
+            raise RuntimeError(tr("沒有權限讀取這張地圖（檔案可能被別的程式鎖住，或屬於其他使用者）"))
         wid =dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
         wdir = os.path.join(DIRS["worlds"], wid)
         os.makedirs(wdir)
@@ -689,14 +692,14 @@ class WorldLibrary:
                     except (PermissionError, OSError):
                         pass
                     if job and i % 50 == 0:
-                        job.update(f"壓縮地圖 {i}/{len(files)}", i * 100 / max(1, len(files)))
+                        job.update(tr("壓縮地圖 {0}/{1}", i, len(files)), i * 100 / max(1, len(files)))
         except Exception:
             shutil.rmtree(wdir, ignore_errors=True)
             raise
         icon = os.path.join(root, "icon.png")
         if os.path.exists(icon):
             shutil.copy(icon, os.path.join(wdir, "icon.png"))
-        info = {"label": label or li.get("level_name") or "未命名地圖",
+        info = {"label": label or li.get("level_name") or tr("未命名地圖"),
                 "source": source,
                 "mc_version": li.get("mc_version") or mc_version or "",
                 "saved_at": now_str(),
@@ -708,18 +711,18 @@ class WorldLibrary:
     def add_from_zip(self, zpath, label, job=None):
         with tempfile.TemporaryDirectory(dir=DIRS["cache"]) as tmp:
             if job:
-                job.update("解壓縮…")
+                job.update(tr("解壓縮…"))
             with zipfile.ZipFile(zpath) as z:
                 z.extractall(tmp)
             return self.add_from_folder(tmp, label or os.path.splitext(os.path.basename(zpath))[0],
-                                        f"匯入：{os.path.basename(zpath)}", job)
+                                        tr("匯入：{0}", os.path.basename(zpath)), job)
 
     def extract_to(self, wid, target_dir, job=None):
         zpath = os.path.join(DIRS["worlds"], wid, "world.zip")
         if not os.path.exists(zpath):
-            raise RuntimeError("存檔不存在")
+            raise RuntimeError(tr("存檔不存在"))
         if job:
-            job.update("還原地圖…")
+            job.update(tr("還原地圖…"))
         os.makedirs(target_dir, exist_ok=True)
         with zipfile.ZipFile(zpath) as z:
             z.extractall(target_dir)
@@ -728,7 +731,7 @@ class WorldLibrary:
         p = os.path.join(DIRS["worlds"], wid, "info.json")
         info = read_json(p)
         if info is None:
-            raise RuntimeError("存檔不存在")
+            raise RuntimeError(tr("存檔不存在"))
         info["label"] = label
         write_json(p, info)
 
@@ -767,7 +770,7 @@ class DatapackLibrary:
     def _dir(self, pid):
         d = os.path.join(DIRS["datapacks"], pid)
         if os.path.dirname(os.path.abspath(d)) != os.path.abspath(DIRS["datapacks"]):
-            raise RuntimeError("名稱不合法")
+            raise RuntimeError(tr("名稱不合法"))
         return d
 
     def list(self):
@@ -794,15 +797,15 @@ class DatapackLibrary:
                     with zipfile.ZipFile(src) as z:
                         z.extractall(tmp)
                 except zipfile.BadZipFile:
-                    raise RuntimeError(f"{os.path.basename(src)} 不是 zip 檔")
+                    raise RuntimeError(tr("{0} 不是 zip 檔", os.path.basename(src)))
                 base = tmp
             else:
                 base = src
             root = _find_pack_root(base)
             if not root:
-                raise RuntimeError(f"{os.path.basename(src)} 裡找不到 pack.mcmeta，不像是資料包")
+                raise RuntimeError(tr("{0} 裡找不到 pack.mcmeta，不像是資料包", os.path.basename(src)))
             if not os.path.isdir(os.path.join(root, "data")):
-                raise RuntimeError(f"{os.path.basename(src)} 沒有 data 資料夾，可能是材質包而不是資料包")
+                raise RuntimeError(tr("{0} 沒有 data 資料夾，可能是材質包而不是資料包", os.path.basename(src)))
             try:
                 meta = json.load(open(os.path.join(root, "pack.mcmeta"), encoding="utf-8-sig")).get("pack", {})
             except Exception:
@@ -839,7 +842,7 @@ class DatapackLibrary:
             d = self._dir(pid)
             info = read_json(os.path.join(d, "info.json"))
             if not info:
-                raise RuntimeError("資料包不存在")
+                raise RuntimeError(tr("資料包不存在"))
             dst = os.path.join(target_dir, info.get("file") or f"{pid}.zip")
             shutil.copy(os.path.join(d, "pack.zip"), dst)
             done.append(os.path.basename(dst))
@@ -849,7 +852,7 @@ class DatapackLibrary:
         p = os.path.join(self._dir(pid), "info.json")
         info = read_json(p)
         if info is None:
-            raise RuntimeError("資料包不存在")
+            raise RuntimeError(tr("資料包不存在"))
         info["label"] = label
         write_json(p, info)
 
@@ -944,8 +947,8 @@ class ServerProcess:
             self._leave(pl)
         self.players.clear()
         self.on_event("crash" if self.crashed else "stop", self.name,
-                      "" if not self.crashed else f"結束代碼 {self.p.returncode}")
-        self.add_line(f"[{APP_NAME}] 伺服器已關閉（結束代碼 {self.p.returncode}）")
+                      "" if not self.crashed else tr("結束代碼 {0}", self.p.returncode))
+        self.add_line(tr("[{0}] 伺服器已關閉（結束代碼 {1}）", tr(APP_NAME), self.p.returncode))
 
     # ---- 遊玩時間
     def _pt_update(self, fn):
@@ -1004,7 +1007,7 @@ class ServerProcess:
 
     def send(self, cmd):
         if not self.alive():
-            raise RuntimeError("伺服器沒有在執行")
+            raise RuntimeError(tr("伺服器沒有在執行"))
         self.p.stdin.write((cmd.strip() + "\n").encode("utf-8"))
         self.p.stdin.flush()
 
@@ -1117,13 +1120,13 @@ class ServerManager:
     def path(self, name):
         p = os.path.join(DIRS["servers"], name)
         if os.path.dirname(os.path.abspath(p)) != os.path.abspath(DIRS["servers"]):
-            raise RuntimeError("名稱不合法")
+            raise RuntimeError(tr("名稱不合法"))
         return p
 
     def meta(self, name):
         m = read_json(os.path.join(self.path(name), "mcst.json"))
         if not m:
-            raise RuntimeError(f"找不到伺服器 {name}")
+            raise RuntimeError(tr("找不到伺服器 {0}", name))
         return m
 
     def save_meta(self, name, m):
@@ -1161,36 +1164,36 @@ class ServerManager:
         """下載對應類型的伺服器檔到 jar，回傳要寫進 meta 的資訊。"""
         tmp = jar + ".new"
         if kind == "fabric":
-            job.update("查詢 Fabric 版本…")
+            job.update(tr("查詢 Fabric 版本…"))
             loader, inst = self.versions.fabric_loader(mc, loader_version)
-            download(f"{FABRIC_META}/versions/loader/{mc}/{loader}/{inst}/server/jar", tmp, job, "下載 Fabric 伺服器")
+            download(f"{FABRIC_META}/versions/loader/{mc}/{loader}/{inst}/server/jar", tmp, job, tr("下載 Fabric 伺服器"))
             os.replace(tmp, jar)
             return {"loader": loader, "build": None, "channel": "STABLE"}
         if kind == "paper":
             b = self.versions.paper_build(mc)
-            download(b["url"], tmp, job, "下載 Paper 伺服器")
+            download(b["url"], tmp, job, tr("下載 Paper 伺服器"))
             if b.get("sha256"):
                 h = hashlib.sha256(open(tmp, "rb").read()).hexdigest()
                 if h != b["sha256"]:
                     os.remove(tmp)
-                    raise RuntimeError("Paper 伺服器檔下載不完整，請再試一次")
+                    raise RuntimeError(tr("Paper 伺服器檔下載不完整，請再試一次"))
             os.replace(tmp, jar)
             return {"loader": None, "build": b["build"], "channel": b["channel"]}
         if kind == "purpur":
             b = self.versions.purpur_build(mc)
-            download(b["url"], tmp, job, "下載 Purpur 伺服器")
+            download(b["url"], tmp, job, tr("下載 Purpur 伺服器"))
             if b.get("md5") and hashlib.md5(open(tmp, "rb").read()).hexdigest() != b["md5"]:
                 os.remove(tmp)
-                raise RuntimeError("Purpur 伺服器檔下載不完整，請再試一次")
+                raise RuntimeError(tr("Purpur 伺服器檔下載不完整，請再試一次"))
             os.replace(tmp, jar)
             return {"loader": None, "build": b["build"], "channel": b["channel"]}
         info = self.versions.info(mc)
         cached = os.path.join(DIRS["cache"], f"server-{info['server_sha1']}.jar")
         if not os.path.exists(cached):
-            download(info["server_url"], cached, job, "下載伺服器檔")
+            download(info["server_url"], cached, job, tr("下載伺服器檔"))
             if sha1_file(cached) != info["server_sha1"]:
                 os.remove(cached)
-                raise RuntimeError("伺服器檔下載不完整（SHA1 不符），請再試一次")
+                raise RuntimeError(tr("伺服器檔下載不完整（SHA1 不符），請再試一次"))
         shutil.copy(cached, jar)
         return {"loader": None, "build": None, "channel": "STABLE"}
 
@@ -1212,7 +1215,7 @@ class ServerManager:
 
     def _backup(self, job, name, label, extra=None):
         lvl = self.level_dir(name)
-        return self.library.add_from_folder(lvl, label, f"伺服器：{name}", job, self.meta(name).get("mc_version"),
+        return self.library.add_from_folder(lvl, label, tr("伺服器：{0}", name), job, self.meta(name).get("mc_version"),
                                             extra, extra_dims=self._split_dims(name))
 
     def _wipe_world(self, name, keep_datapacks=False):
@@ -1246,17 +1249,17 @@ class ServerManager:
         name = slug(name)
         sdir = self.path(name)
         if os.path.exists(sdir):
-            raise RuntimeError(f"已經有叫「{name}」的伺服器了")
-        job.update("讀取版本資訊…")
+            raise RuntimeError(tr("已經有叫「{0}」的伺服器了", name))
+        job.update(tr("讀取版本資訊…"))
         info = self.versions.info(mc)
         java = java_for(info["java"])
         os.makedirs(sdir)
         try:
             jar = os.path.join(sdir, "server.jar")
             if kind not in TYPE_NAMES:
-                raise RuntimeError("未知的伺服器種類")
+                raise RuntimeError(tr("未知的伺服器種類"))
             if kind in PLUGIN_TYPES and not self.versions.server_supported(kind, mc):
-                raise RuntimeError(f"{TYPE_NAMES[kind]} 還不支援 {mc}")
+                raise RuntimeError(tr("{0} 還不支援 {1}", tr(TYPE_NAMES[kind]), mc))
             fetched = self._fetch_jar(job, kind, mc, jar, loader_version)
             loader = fetched["loader"]
             if kind == "fabric":
@@ -1273,17 +1276,17 @@ class ServerManager:
             write_props(self.props_path(name), props)
             if eula:
                 with open(os.path.join(sdir, "eula.txt"), "w", encoding="utf-8") as f:
-                    f.write(f"# 使用者在 {APP_NAME} 裡勾選同意 https://aka.ms/MinecraftEULA\neula=true\n")
-            job.update("套用預設 OP 名單…")
+                    f.write(tr("# 使用者在 {0} 裡勾選同意 https://aka.ms/MinecraftEULA\neula=true\n", tr(APP_NAME)))
+            job.update(tr("套用預設 OP 名單…"))
             self.apply_default_ops(name)
 
             if world_mode == "library" and world_ref:
                 self.library.extract_to(world_ref, os.path.join(sdir, "world"), job)
             elif world_mode == "file" and world_ref:
-                job.update("匯入地圖…")
+                job.update(tr("匯入地圖…"))
                 self._import_world_into(world_ref, os.path.join(sdir, "world"))
             if datapacks:
-                job.update("放入資料包…")
+                job.update(tr("放入資料包…"))
                 self.packs.install(datapacks, os.path.join(sdir, "world", "datapacks"))
 
             meta = {"type": kind, "mc_version": mc, "java": java, "ram_mb": int(ram_mb),
@@ -1305,19 +1308,19 @@ class ServerManager:
                 base = src
             root = find_world_root(base)
             if not root:
-                raise RuntimeError("找不到 level.dat，不像是 Minecraft 地圖")
+                raise RuntimeError(tr("找不到 level.dat，不像是 Minecraft 地圖"))
             shutil.copytree(root, target, ignore=shutil.ignore_patterns("session.lock"))
 
     # ---- 啟動 / 停止
     def start(self, job, name):
         if self.status(name) != "stopped":
-            raise RuntimeError("已經在執行了")
+            raise RuntimeError(tr("已經在執行了"))
         m = self.meta(name)
         sdir = self.path(name)
         port = read_props(self.props_path(name)).get("server-port", "25565")
         for other in self.list():
             if other["name"] != name and other["status"] != "stopped" and other["port"] == port:
-                raise RuntimeError(f"「{other['name']}」正在用連接埠 {port}，請先關掉它或改連接埠")
+                raise RuntimeError(tr("「{0}」正在用連接埠 {1}，請先關掉它或改連接埠", other['name'], port))
         eula = os.path.join(sdir, "eula.txt")
         if not (os.path.exists(eula) and "eula=true" in open(eula, encoding="utf-8", errors="ignore").read()):
             raise RuntimeError("EULA_REQUIRED")
@@ -1366,7 +1369,7 @@ class ServerManager:
     def command(self, name, cmd):
         p = self.procs.get(name)
         if not p:
-            raise RuntimeError("伺服器沒有在執行")
+            raise RuntimeError(tr("伺服器沒有在執行"))
         p.send(cmd)
 
     def log(self, name, since=0):
@@ -1429,7 +1432,7 @@ class ServerManager:
                 try:
                     self._supervise_one(name, p, psutil, handles, tick_n)
                 except Exception as e:  # 監看本身出錯不要影響伺服器
-                    p.add_line(f"[{APP_NAME}] 自動功能出錯：{e}")
+                    p.add_line(tr("[{0}] 自動功能出錯：{1}", tr(APP_NAME), e))
 
     def _supervise_one(self, name, p, psutil, handles, tick_n):
         if not os.path.exists(self.path(name)):
@@ -1440,7 +1443,7 @@ class ServerManager:
             if not getattr(p, "stopping_since", None):
                 p.stopping_since = time.time()
             elif time.time() - p.stopping_since > 45:
-                p.add_line(f"[{APP_NAME}] 伺服器關閉時卡住超過 45 秒，強制結束（地圖在關閉前已經存好了）")
+                p.add_line(tr("[{0}] 伺服器關閉時卡住超過 45 秒，強制結束（地圖在關閉前已經存好了）", tr(APP_NAME)))
                 p.p.kill()
                 return
         if not p.alive():
@@ -1449,18 +1452,18 @@ class ServerManager:
                 p.handled = True
                 recent = [t for t in self.restarts.get(name, []) if time.time() - t < 600]
                 if len(recent) >= 10:
-                    p.add_line(f"[{APP_NAME}] 10 分鐘內已經自動重開 10 次，先停下來，請檢查伺服器")
+                    p.add_line(tr("[{0}] 10 分鐘內已經自動重開 10 次，先停下來，請檢查伺服器", tr(APP_NAME)))
                     return
                 recent.append(time.time())
                 self.restarts[name] = recent
-                p.add_line(f"[{APP_NAME}] 伺服器自己關閉了（例如 Bingo 大廳模式），3 秒後自動重新開服")
+                p.add_line(tr("[{0}] 伺服器自己關閉了（例如 Bingo 大廳模式），3 秒後自動重新開服", tr(APP_NAME)))
                 time.sleep(3)
                 old_lines = list(p.lines)
                 self.start(None, name)
                 np_ = self.procs[name]
                 for _, l in old_lines[-200:]:
                     np_.add_line(l)
-                np_.add_line(f"[{APP_NAME}] ───── 已自動重新開服 ─────")
+                np_.add_line(tr("[{0}] ───── 已自動重新開服 ─────", tr(APP_NAME)))
                 return
             if p.crashed and not getattr(p, "handled", False):
                 p.handled = True
@@ -1468,18 +1471,18 @@ class ServerManager:
                 if a["auto_restart"]:
                     recent = [t for t in self.restarts.get(name, []) if time.time() - t < 600]
                     if len(recent) >= 3:
-                        p.add_line(f"[{APP_NAME}] 10 分鐘內已經當機 3 次，先不自動重開了，請看上面的錯誤訊息")
+                        p.add_line(tr("[{0}] 10 分鐘內已經當機 3 次，先不自動重開了，請看上面的錯誤訊息", tr(APP_NAME)))
                         return
                     recent.append(time.time())
                     self.restarts[name] = recent
-                    p.add_line(f"[{APP_NAME}] 偵測到伺服器意外關閉，5 秒後自動重開（第 {len(recent)} 次）")
+                    p.add_line(tr("[{0}] 偵測到伺服器意外關閉，5 秒後自動重開（第 {1} 次）", tr(APP_NAME), len(recent)))
                     time.sleep(5)
                     old_lines = list(p.lines)
                     self.start(None, name)
                     np_ = self.procs[name]
                     for _, l in old_lines[-200:]:
                         np_.add_line(l)
-                    np_.add_line(f"[{APP_NAME}] ───── 已自動重新啟動 ─────")
+                    np_.add_line(tr("[{0}] ───── 已自動重新啟動 ─────", tr(APP_NAME)))
             return
         # 2) 效能
         if psutil:
@@ -1500,7 +1503,7 @@ class ServerManager:
             p.activity_since_backup = True
         # 3) 沒人自動關服
         if a["auto_stop"] and not p.players and time.time() - p.last_occupied > a["auto_stop_minutes"] * 60:
-            p.add_line(f"[{APP_NAME}] 已經 {a['auto_stop_minutes']} 分鐘沒有人在線，自動關服")
+            p.add_line(tr("[{0}] 已經 {1} 分鐘沒有人在線，自動關服", tr(APP_NAME), a['auto_stop_minutes']))
             threading.Thread(target=self.stop, args=(name,), daemon=True).start()
             return
         # 4) 自動備份（這段時間有人玩過才備份）
@@ -1516,16 +1519,16 @@ class ServerManager:
             def update(self, *x):
                 pass
         try:
-            self.save_world(_J(), name, f"自動備份 {name} {dt.datetime.now().strftime('%m/%d %H:%M')}",
+            self.save_world(_J(), name, tr("自動備份 {0} {1}", name, dt.datetime.now().strftime('%m/%d %H:%M')),
                             extra={"auto": True, "server": name})
             olds = [w for w in self.library.list() if w.get("auto") and w.get("server") == name]
             for w in olds[keep:]:
                 shutil.rmtree(os.path.join(DIRS["worlds"], w["id"]), ignore_errors=True)
             if p:
-                p.add_line(f"[{APP_NAME}] 已自動備份地圖（保留最近 {keep} 份）")
+                p.add_line(tr("[{0}] 已自動備份地圖（保留最近 {1} 份）", tr(APP_NAME), keep))
         except Exception as e:
             if p:
-                p.add_line(f"[{APP_NAME}] 自動備份失敗：{e}")
+                p.add_line(tr("[{0}] 自動備份失敗：{1}", tr(APP_NAME), e))
             self.notify("backup_fail", name, str(e)[:200])
 
     # ---- 遊戲規則
@@ -1541,7 +1544,7 @@ class ServerManager:
             m["gamerule_style"] = style
             self.save_meta(name, m)
         idx = 1 if style == "new" else 0
-        rules = [(r[idx], r[2], r[3]) for r in GAMERULES if r[idx]]
+        rules = [(r[idx], r[2], r[3]) for r in tr_all(GAMERULES) if r[idx]]
         # 舊版 pvp 不是遊戲規則（在 server.properties），跳過
         if style == "old":
             rules = [r for r in rules if r[0] != "pvp"]
@@ -1562,15 +1565,15 @@ class ServerManager:
     def set_gamerule(self, name, key, value):
         p = self.procs.get(name)
         if not p or not p.alive():
-            raise RuntimeError("伺服器沒有在執行")
+            raise RuntimeError(tr("伺服器沒有在執行"))
         if not re.fullmatch(r"[A-Za-z_]+", key) or not re.fullmatch(r"true|false|-?\d+", str(value)):
-            raise RuntimeError("值不正確")
+            raise RuntimeError(tr("值不正確"))
         got = p.capture(GR_QUERY_RE, [f"gamerule {key} {value}"], 1.0)
         for l in got:
             mm = GR_VALUE_RE.search(l)
             if mm and mm.group(1) == key:
                 return mm.group(2)
-        raise RuntimeError("伺服器沒有接受這個設定")
+        raise RuntimeError(tr("伺服器沒有接受這個設定"))
 
     # ---- 當機原因
     def diagnose(self, name):
@@ -1595,11 +1598,11 @@ class ServerManager:
         found = []
         for rx, title, why, fix, action in CRASH_PATTERNS:
             if re.search(rx, blob, re.I):
-                found.append({"title": title, "why": why, "fix": fix, "action": action})
+                found.append({"title": tr(title), "why": tr(why), "fix": tr(fix), "action": action})
         mods = sorted(set(re.findall(r"'([^'\n]{1,60})' \(([a-z0-9_\-]{2,40})\)", blob)) - {("Minecraft", "minecraft"), ("Java", "java"), ("Fabric Loader", "fabricloader")})
-        details = [f"{a}（{b}）" for a, b in mods][:8]
+        details = [tr("{0}（{1}）", a, b) for a, b in mods][:8]
         plugins = sorted(set(re.findall(r"Could not load '?plugins[\\/]([^'\s]+)", blob) + re.findall(r"Error occurred while enabling (\S+)", blob)))
-        details += [f"插件：{x}" for x in plugins][:6]
+        details += [tr("插件：{0}", x) for x in plugins][:6]
         if not details:
             details = [l.strip() for l in text if re.search(r"Exception|Error:|ERROR\]|FATAL", l)][-4:]
         exit_code = p.p.returncode if p and not p.alive() else None
@@ -1654,7 +1657,7 @@ class ServerManager:
         for n in set(ours) | set(stats) | set(live):
             e = ours.get(n, {})
             secs = max(e.get("seconds", 0) + int(live.get(n, 0)), stats.get(n, 0))
-            out.append({"name": n, "seconds": secs, "last_seen": "線上" if n in live else e.get("last_seen", ""),
+            out.append({"name": n, "seconds": secs, "last_seen": tr("線上") if n in live else e.get("last_seen", ""),
                         "sessions": e.get("sessions", 0), "online": n in live})
         out.sort(key=lambda x: -x["seconds"])
         return out
@@ -1678,17 +1681,17 @@ class ServerManager:
 
     def rename(self, name, new):
         if self.status(name) != "stopped":
-            raise RuntimeError("請先關掉伺服器")
+            raise RuntimeError(tr("請先關掉伺服器"))
         new = slug(new)
         if os.path.exists(self.path(new)):
-            raise RuntimeError("名稱重複")
+            raise RuntimeError(tr("名稱重複"))
         os.rename(self.path(name), self.path(new))
         self.procs.pop(name, None)
         return new
 
     def delete(self, name):
         if self.status(name) != "stopped":
-            raise RuntimeError("請先關掉伺服器")
+            raise RuntimeError(tr("請先關掉伺服器"))
         remove_path(self.path(name))
         self.procs.pop(name, None)
 
@@ -1705,7 +1708,7 @@ class ServerManager:
     def save_world(self, job, name, label, extra=None):
         lvl = self.level_dir(name)
         if not os.path.exists(os.path.join(lvl, "level.dat")):
-            raise RuntimeError("這台伺服器還沒有地圖（要先開過一次）")
+            raise RuntimeError(tr("這台伺服器還沒有地圖（要先開過一次）"))
         flushed = self._flush_if_running(name)
         try:
             return self._backup(job, name, label, extra)
@@ -1718,29 +1721,29 @@ class ServerManager:
 
     def replace_world(self, job, name, wid=None, file_path=None):
         if self.status(name) != "stopped":
-            raise RuntimeError("換地圖前請先關掉伺服器")
+            raise RuntimeError(tr("換地圖前請先關掉伺服器"))
         lvl = self.level_dir(name)
         if os.path.exists(os.path.join(lvl, "level.dat")):
-            job.update("先把目前的地圖備份到存檔庫…")
-            self._backup(job, name, f"自動備份（{name}，換地圖前）")
+            job.update(tr("先把目前的地圖備份到存檔庫…"))
+            self._backup(job, name, tr("自動備份（{0}，換地圖前）", name))
         self._wipe_world(name)
         if wid:
             self.library.extract_to(wid, lvl, job)
         elif file_path:
             self._import_world_into(file_path, lvl)
         else:
-            job.update("已清空，下次開服會產生新地圖")
+            job.update(tr("已清空，下次開服會產生新地圖"))
         return name
 
     def regenerate_world(self, job, name, backup=True, random_seed=True):
         """換一張新地圖，但保留資料包（datapacks 會在產生新地圖前放回去）。"""
         if self.status(name) != "stopped":
-            raise RuntimeError("換地圖前請先關掉伺服器")
+            raise RuntimeError(tr("換地圖前請先關掉伺服器"))
         lvl = self.level_dir(name)
         if backup and os.path.exists(os.path.join(lvl, "level.dat")):
-            job.update("先把目前的地圖備份到存檔庫…")
-            self._backup(job, name, f"{name}（換地圖前的備份）")
-        job.update("清除舊地圖，保留資料包…")
+            job.update(tr("先把目前的地圖備份到存檔庫…"))
+            self._backup(job, name, tr("{0}（換地圖前的備份）", name))
+        job.update(tr("清除舊地圖，保留資料包…"))
         self._wipe_world(name, keep_datapacks=True)
         os.makedirs(lvl, exist_ok=True)
         if random_seed:
@@ -1758,7 +1761,7 @@ class ServerManager:
             return os.path.join(self.path(name), "mods")
         if what == "plugins":
             return os.path.join(self.path(name), "plugins")
-        raise RuntimeError("未知類型")
+        raise RuntimeError(tr("未知類型"))
 
     def list_addons(self, name, what):
         d = self._dir_for(name, what)
@@ -1794,7 +1797,7 @@ class ServerManager:
         d = self._dir_for(name, what)
         full = os.path.join(d, fn)
         if os.path.dirname(os.path.abspath(full)) != os.path.abspath(d):
-            raise RuntimeError("名稱不合法")
+            raise RuntimeError(tr("名稱不合法"))
         remove_path(full)
         idx_path = os.path.join(d, MOD_INDEX)
         idx = read_json(idx_path)
@@ -1899,8 +1902,8 @@ class ServerManager:
         address = self.pack_address(name)
         m = self.meta(name)
         if m.get("type") != "fabric":
-            raise RuntimeError("只有 Fabric 伺服器需要安裝包")
-        job.update("整理朋友需要的模組…")
+            raise RuntimeError(tr("只有 Fabric 伺服器需要安裝包"))
+        job.update(tr("整理朋友需要的模組…"))
         idx = self.classify_mods(name)
         d = self._dir_for(name, "mods")
         nm = self.needs_map(idx)
@@ -1918,7 +1921,7 @@ class ServerManager:
                           "env": {"client": "required" if nm[pid] == "required" else "optional", "server": "unsupported"},
                           "downloads": [f["url"]], "fileSize": f["size"]})
         index = {"formatVersion": 1, "game": "minecraft", "versionId": dt.datetime.now().strftime("%Y%m%d-%H%M"),
-                 "name": f"{name}（伺服器模組）", "summary": f"{APP_NAME} 為「{name}」產生的模組包",
+                 "name": tr("{0}（伺服器模組）", name), "summary": tr("{0} 為「{1}」產生的模組包", tr(APP_NAME), name),
                  "files": files, "dependencies": {"minecraft": m["mc_version"], "fabric-loader": m.get("loader")}}
         tmp = os.path.join(DIRS["cache"], "client.mrpack")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
@@ -1934,7 +1937,7 @@ class ServerManager:
                 os.remove(os.path.join(DIRS["resourcepacks"], old))
             except OSError:
                 pass
-        job.update("開啟下載連結…")
+        job.update(tr("開啟下載連結…"))
         fs = funnel_setup()
         url = (fs.get("base") + fn) if fs.get("ok") else None
         m = self.meta(name)
@@ -1959,20 +1962,20 @@ class ServerManager:
     # ---- Modrinth 模組
     def install_plugin(self, job, name, project_id):
         if self.meta(name).get("type") not in PLUGIN_TYPES:
-            raise RuntimeError("只有 Paper / Purpur 伺服器能裝插件")
+            raise RuntimeError(tr("只有 Paper / Purpur 伺服器能裝插件"))
         return self._install_modrinth(job, name, project_id, "plugins")
 
     def install_mod(self, job, name, project_id):
         m = self.meta(name)
         if m.get("type") != "fabric":
-            raise RuntimeError("只有 Fabric 伺服器能裝模組（Paper / Purpur 請裝插件）")
+            raise RuntimeError(tr("只有 Fabric 伺服器能裝模組（Paper / Purpur 請裝插件）"))
         return self._install_modrinth(job, name, project_id, "mods")
 
     def _install_modrinth(self, job, name, project_id, what):
         m = self.meta(name)
         mc = m["mc_version"]
         loaders = loaders_for(m.get("type"))
-        tname = TYPE_NAMES.get(m.get("type"), "")
+        tname = tr(TYPE_NAMES.get(m.get("type"), ""))
         d = self._dir_for(name, what)
         os.makedirs(d, exist_ok=True)
         idx_path = os.path.join(d, MOD_INDEX)
@@ -1986,16 +1989,16 @@ class ServerManager:
             proj = http_json(f"{MODRINTH}/project/{pid}")
             if not v:
                 if top:
-                    raise RuntimeError(f"「{proj.get('title', pid)}」沒有支援 {tname} {mc} 的版本")
+                    raise RuntimeError(tr("「{0}」沒有支援 {1} {2} 的版本", proj.get('title', pid), tname, mc))
                 skipped.append(proj.get("title", pid))
                 return
             if what == "mods" and proj.get("server_side") == "unsupported":
                 if top:
-                    raise RuntimeError(f"「{proj.get('title')}」是純客戶端模組，裝在伺服器上沒有用")
+                    raise RuntimeError(tr("「{0}」是純客戶端模組，裝在伺服器上沒有用", proj.get('title')))
                 return
             f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
-            job.update(f"下載 {proj.get('title')}…")
-            download(f["url"], os.path.join(d, f["filename"]), job, f"下載 {proj.get('title')}")
+            job.update(tr("下載 {0}…", proj.get('title')))
+            download(f["url"], os.path.join(d, f["filename"]), job, tr("下載 {0}", proj.get('title')))
             idx[pid] = {"file": f["filename"], "title": proj.get("title"), "version": v.get("version_number"),
                         "client_side": proj.get("client_side"), "server_side": proj.get("server_side")}
             write_json(idx_path, idx)
@@ -2011,14 +2014,14 @@ class ServerManager:
 
     # ---- Modrinth 模組包
     def install_modpack(self, job, name, project_id, ram_mb=6144, eula=False):
-        job.update("讀取模組包資訊…")
+        job.update(tr("讀取模組包資訊…"))
         proj = http_json(f"{MODRINTH}/project/{project_id}")
         v = modrinth_best_version(project_id, None, "fabric")
         if not v:
-            raise RuntimeError(f"「{proj.get('title')}」沒有 Fabric 版本（目前只支援 Fabric 模組包）")
+            raise RuntimeError(tr("「{0}」沒有 Fabric 版本（目前只支援 Fabric 模組包）", proj.get('title')))
         f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
         mr = os.path.join(DIRS["cache"], "pack.mrpack")
-        download(f["url"], mr, job, "下載模組包")
+        download(f["url"], mr, job, tr("下載模組包"))
         return self.install_mrpack(job, mr, name or proj.get("title"), ram_mb, eula,
                                    {"title": proj.get("title"), "slug": proj.get("slug"), "version": v.get("version_number")})
 
@@ -2029,7 +2032,7 @@ class ServerManager:
             deps = idx.get("dependencies", {})
             mc = deps.get("minecraft")
             if not mc or "fabric-loader" not in deps:
-                raise RuntimeError("這個模組包不是 Fabric 的，目前只支援 Fabric")
+                raise RuntimeError(tr("這個模組包不是 Fabric 的，目前只支援 Fabric"))
             info = info or {"title": idx.get("name"), "slug": "", "version": idx.get("versionId")}
             name = slug(name or idx.get("name") or "modpack")
             self.create(job, name, "fabric", mc, ram_mb, eula=eula, loader_version=deps.get("fabric-loader"))
@@ -2043,15 +2046,15 @@ class ServerManager:
                     if not dst.startswith(os.path.abspath(sdir) + os.sep):
                         continue  # 防止路徑跳出伺服器資料夾
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    job.update(f"下載模組 {i + 1}/{len(files)}：{os.path.basename(rel)}", (i + 1) * 100 / max(1, len(files)))
+                    job.update(tr("下載模組 {0}/{1}：{2}", i + 1, len(files), os.path.basename(rel)), (i + 1) * 100 / max(1, len(files)))
                     download(x["downloads"][0], dst)
                     want = (x.get("hashes") or {}).get("sha1")
                     if want and sha1_file(dst) != want:
-                        raise RuntimeError(f"{os.path.basename(rel)} 下載不完整，請再試一次")
+                        raise RuntimeError(tr("{0} 下載不完整，請再試一次", os.path.basename(rel)))
                     m = re.search(r"cdn\.modrinth\.com/data/([A-Za-z0-9]+)/", x["downloads"][0])
                     if m and rel.startswith("mods/"):
                         mod_idx[m.group(1)] = {"file": os.path.basename(rel), "title": os.path.splitext(os.path.basename(rel))[0]}
-                job.update("套用模組包設定檔…")
+                job.update(tr("套用模組包設定檔…"))
                 for prefix in ("overrides/", "server-overrides/"):
                     for n in z.namelist():
                         if n.startswith(prefix) and not n.endswith("/"):
@@ -2094,17 +2097,17 @@ class ServerManager:
     def player_action(self, name, action, player, reason=""):
         player = player.strip()
         if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", player):
-            raise RuntimeError("玩家名稱只能有英文、數字、底線，最多 16 個字")
-        cmds = {"op": f"op {player}", "deop": f"deop {player}", "kick": f"kick {player} {reason or '被管理員踢出'}",
-                "ban": f"ban {player} {reason or '被管理員封鎖'}", "pardon": f"pardon {player}",
+            raise RuntimeError(tr("玩家名稱只能有英文、數字、底線，最多 16 個字"))
+        cmds = {"op": f"op {player}", "deop": f"deop {player}", "kick": f"kick {player} {reason or tr("被管理員踢出")}",
+                "ban": f"ban {player} {reason or tr("被管理員封鎖")}", "pardon": f"pardon {player}",
                 "whitelist_add": f"whitelist add {player}", "whitelist_remove": f"whitelist remove {player}"}
         if action not in cmds:
-            raise RuntimeError("未知動作")
+            raise RuntimeError(tr("未知動作"))
         if self.status(name) == "running":
             self.command(name, cmds[action])
             return "sent"
         if action == "kick":
-            raise RuntimeError("伺服器沒開，不能踢人")
+            raise RuntimeError(tr("伺服器沒開，不能踢人"))
         # 伺服器沒開：直接改 json 檔
         files = {"op": "ops.json", "deop": "ops.json", "ban": "banned-players.json", "pardon": "banned-players.json",
                  "whitelist_add": "whitelist.json", "whitelist_remove": "whitelist.json"}
@@ -2118,7 +2121,7 @@ class ServerManager:
                 entry.update(level=4, bypassesPlayerLimit=False)
             if action == "ban":
                 entry.update(created=dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %z"),
-                             source=APP_NAME, expires="forever", reason=reason or "被管理員封鎖")
+                             source=tr(APP_NAME), expires="forever", reason=reason or tr("被管理員封鎖"))
             data.append(entry)
         write_json(path, data)
         return "saved"
@@ -2130,7 +2133,7 @@ class ServerManager:
     def add_default_op(self, player):
         player = (player or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", player):
-            raise RuntimeError("玩家名稱只能有英文、數字、底線，最多 16 個字")
+            raise RuntimeError(tr("玩家名稱只能有英文、數字、底線，最多 16 個字"))
         ops = [o for o in self.default_ops() if o["name"].lower() != player.lower()]
         uid, real = self._mojang_uuid(player)
         self.cfg.set("default_ops", ops + [{"uuid": uid, "name": real}])
@@ -2151,7 +2154,7 @@ class ServerManager:
                 uid, real = self._mojang_uuid(o["name"])
                 ops.append({"uuid": uid, "name": real})
         if not ops:
-            raise RuntimeError("這台伺服器目前沒有 OP")
+            raise RuntimeError(tr("這台伺服器目前沒有 OP"))
         self.cfg.set("default_ops", ops)
         return ops
 
@@ -2166,7 +2169,7 @@ class ServerManager:
             for o in todo:
                 self.command(name, f"op {o['name']}")
         elif st != "stopped":
-            raise RuntimeError("伺服器正在啟動或關閉，等一下再試")
+            raise RuntimeError(tr("伺服器正在啟動或關閉，等一下再試"))
         else:
             online = read_props(self.props_path(name)).get("online-mode", "true") != "false"
             data = read_json(self._pfile(name, "ops.json"), []) or []
@@ -2203,7 +2206,7 @@ class ServerManager:
         try:
             j = http_json(f"https://api.mojang.com/users/profiles/minecraft/{player}")
         except Exception:
-            raise RuntimeError(f"找不到正版玩家「{player}」，請確認名稱")
+            raise RuntimeError(tr("找不到正版玩家「{0}」，請確認名稱", player))
         raw = j["id"]
         return f"{raw[:8]}-{raw[8:12]}-{raw[12:16]}-{raw[16:20]}-{raw[20:]}", j["name"]
 
@@ -2226,17 +2229,17 @@ class ServerManager:
 
     def upgrade(self, job, name, new_mc):
         if self.status(name) != "stopped":
-            raise RuntimeError("升級前請先關掉伺服器")
+            raise RuntimeError(tr("升級前請先關掉伺服器"))
         m = self.meta(name)
         old = m["mc_version"]
         if new_mc not in self.upgrade_targets(name)["newer"]:
-            raise RuntimeError("只能升級到比較新的版本（Minecraft 地圖不能降版）")
+            raise RuntimeError(tr("只能升級到比較新的版本（Minecraft 地圖不能降版）"))
         sdir = self.path(name)
         report = {"from": old, "to": new_mc, "updated_mods": [], "disabled_mods": []}
         lvl = self.level_dir(name)
         if os.path.exists(os.path.join(lvl, "level.dat")):
-            job.update("先備份地圖…")
-            self._backup(job, name, f"{name}（升級到 {new_mc} 前的備份）")
+            job.update(tr("先備份地圖…"))
+            self._backup(job, name, tr("{0}（升級到 {1} 前的備份）", name, new_mc))
         info = self.versions.info(new_mc)
         jar = os.path.join(sdir, "server.jar")
         t = m.get("type")
@@ -2251,9 +2254,9 @@ class ServerManager:
             d = self._dir_for(name, what)
             idx_path = os.path.join(d, MOD_INDEX)
             idx = read_json(idx_path) or {}
-            off = os.path.join(sdir, f"{what}-停用（沒有新版）")
+            off = os.path.join(sdir, tr("{0}-停用（沒有新版）", what))
             for pid, ent in list(idx.items()):
-                job.update(f"更新 {ent.get('title')}…")
+                job.update(tr("更新 {0}…", ent.get('title')))
                 cur_file = os.path.join(d, ent["file"])
                 v = None
                 try:
@@ -2263,7 +2266,7 @@ class ServerManager:
                 if v:
                     f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
                     if f["filename"] != ent["file"]:
-                        download(f["url"], os.path.join(d, f["filename"]), job, f"下載 {ent.get('title')}")
+                        download(f["url"], os.path.join(d, f["filename"]), job, tr("下載 {0}", ent.get('title')))
                         if os.path.exists(cur_file):
                             os.remove(cur_file)
                     idx[pid] = {**ent, "file": f["filename"], "version": v.get("version_number")}
@@ -2288,7 +2291,7 @@ class ServerManager:
     # ---- 換伺服器種類（原版 / Fabric / Paper / Purpur）
     def convert(self, job, name, to):
         if self.status(name) != "stopped":
-            raise RuntimeError("請先關掉伺服器")
+            raise RuntimeError(tr("請先關掉伺服器"))
         m = self.meta(name)
         mc = m["mc_version"]
         sdir = self.path(name)
@@ -2297,15 +2300,15 @@ class ServerManager:
         if to == frm:
             return name
         if to not in TYPE_NAMES:
-            raise RuntimeError("未知類型")
+            raise RuntimeError(tr("未知類型"))
         if not self.versions.server_supported(to, mc):
-            raise RuntimeError(f"{TYPE_NAMES[to]} 還不支援 {mc}")
+            raise RuntimeError(tr("{0} 還不支援 {1}", tr(TYPE_NAMES[to]), mc))
         lvl = self.level_dir(name)
         if os.path.exists(os.path.join(lvl, "level.dat")):
-            job.update("先備份地圖…")
-            self._backup(job, name, f"{name}（換成 {TYPE_NAMES[to]} 前的備份）")
+            job.update(tr("先備份地圖…"))
+            self._backup(job, name, tr("{0}（換成 {1} 前的備份）", name, tr(TYPE_NAMES[to])))
         if frm in PLUGIN_TYPES and to not in PLUGIN_TYPES:
-            job.update("整理地圖資料夾（地獄、終界搬回 world）…")
+            job.update(tr("整理地圖資料夾（地獄、終界搬回 world）…"))
             self._merge_split_world(name)
         van = os.path.join(sdir, "server.vanilla.jar")
         if to == "vanilla" and os.path.exists(van):
@@ -2374,16 +2377,16 @@ def modrinth_datapack_to_library(job, packs, pid, mc=None):
     proj = http_json(f"{MODRINTH}/project/{pid}")
     v = modrinth_best_version(pid, mc, "datapack")
     if not v:
-        raise RuntimeError(f"「{proj.get('title')}」沒有{(' ' + mc + ' 的') if mc else ''}資料包版本")
+        raise RuntimeError(tr("「{0}」沒有{1}資料包版本", proj.get('title'), (' ' + mc + tr(" 的")) if mc else ''))
     f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
     tmpdir = tempfile.mkdtemp(dir=DIRS["cache"])
     try:
         path = os.path.join(tmpdir, slug(proj.get("title") or f["filename"]) + ".zip")
-        download(f["url"], path, job, f"下載 {proj.get('title')}")
+        download(f["url"], path, job, tr("下載 {0}", proj.get('title')))
         new_id = packs.add(path)
         info_p = os.path.join(DIRS["datapacks"], new_id, "info.json")
         info = read_json(info_p)
-        info.update(label=proj.get("title"), source=f"Modrinth：{proj.get('slug')} {v.get('version_number')}",
+        info.update(label=proj.get("title"), source=tr("Modrinth：{0} {1}", proj.get('slug'), v.get('version_number')),
                     game_versions=v.get("game_versions", [])[-6:])
         if proj.get("description") and not info.get("description"):
             info["description"] = proj["description"]
@@ -2396,11 +2399,11 @@ def modrinth_datapack_to_library(job, packs, pid, mc=None):
 # ---------------------------------------------------------------- 材質包
 def resource_pack_sha1(job, url):
     tmp = os.path.join(DIRS["cache"], "rp_check.zip")
-    download(url, tmp, job, "下載材質包以計算 SHA1")
+    download(url, tmp, job, tr("下載材質包以計算 SHA1"))
     try:
         with zipfile.ZipFile(tmp) as z:
             if not any(n.endswith("pack.mcmeta") for n in z.namelist()):
-                raise RuntimeError("這個連結下載到的檔案不是材質包（找不到 pack.mcmeta）")
+                raise RuntimeError(tr("這個連結下載到的檔案不是材質包（找不到 pack.mcmeta）"))
         return sha1_file(tmp)
     finally:
         try:
@@ -2497,7 +2500,7 @@ def funnel_setup(mount=FUNNEL_PATH):
     """開啟 Funnel（mount 是公開網址的路徑）；如果 tailnet 還沒允許，回傳要使用者點的網址。"""
     st = funnel_status()
     if not st["installed"]:
-        raise RuntimeError("這台電腦還沒裝 Tailscale")
+        raise RuntimeError(tr("這台電腦還沒裝 Tailscale"))
     start_pack_server()
     key = "on" if mount == FUNNEL_PATH else "root_on"
     if st[key]:
@@ -2518,27 +2521,27 @@ def funnel_setup(mount=FUNNEL_PATH):
     st = funnel_status()
     if st[key]:
         return {"ok": True, "base": st["base"], "site": st["site"]}
-    raise RuntimeError("Funnel 沒有成功開啟：" + open(out_path, encoding="utf-8", errors="ignore").read()[-300:])
+    raise RuntimeError(tr("Funnel 沒有成功開啟：") + open(out_path, encoding="utf-8", errors="ignore").read()[-300:])
 
 
 def host_resource_pack(job, src):
     """把本機的材質包放進 resourcepacks 資料夾，回傳公開網址和 SHA1。"""
-    job.update("檢查材質包…")
+    job.update(tr("檢查材質包…"))
     with tempfile.TemporaryDirectory(dir=DIRS["cache"]) as tmp:
         if os.path.isfile(src):
             try:
                 with zipfile.ZipFile(src) as z:
                     z.extractall(tmp)
             except zipfile.BadZipFile:
-                raise RuntimeError("這不是 zip 檔")
+                raise RuntimeError(tr("這不是 zip 檔"))
             base = tmp
         else:
             base = src
         root = _find_pack_root(base)
         if not root:
-            raise RuntimeError("找不到 pack.mcmeta，不像是材質包")
+            raise RuntimeError(tr("找不到 pack.mcmeta，不像是材質包"))
         if not os.path.isdir(os.path.join(root, "assets")):
-            raise RuntimeError("沒有 assets 資料夾，可能是資料包而不是材質包")
+            raise RuntimeError(tr("沒有 assets 資料夾，可能是資料包而不是材質包"))
         out = os.path.join(DIRS["cache"], "rp_build.zip")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for dp, _, fns in os.walk(root):
@@ -2548,7 +2551,7 @@ def host_resource_pack(job, src):
     sha = sha1_file(out)
     name = f"rp-{sha[:10]}.zip"
     os.replace(out, os.path.join(DIRS["resourcepacks"], name))
-    job.update("開啟公開連結…")
+    job.update(tr("開啟公開連結…"))
     f = funnel_setup()
     if not f.get("ok"):
         return {"need_enable": f["enable_url"], "file": name, "sha1": sha}
@@ -2626,7 +2629,7 @@ def ensure_playit(job=None):
     for kind in ("cli", "daemon"):
         p = _playit_exe(kind)
         if not os.path.exists(p):
-            download(PLAYIT_REL + os.path.basename(p), p, job, "下載 playit.gg")
+            download(PLAYIT_REL + os.path.basename(p), p, job, tr("下載 playit.gg"))
     return True
 
 
@@ -2662,7 +2665,7 @@ def playit_start_daemon(job=None):
         time.sleep(0.5)
         if playit_status().get("running"):
             return True
-    raise RuntimeError("playit 背景服務沒有成功啟動")
+    raise RuntimeError(tr("playit 背景服務沒有成功啟動"))
 
 
 _claim = {"proc": None, "url": None}
@@ -2687,7 +2690,7 @@ def playit_begin_claim(job=None):
         if m:
             _claim["url"] = m.group(0)
             return _claim["url"]
-    raise RuntimeError("拿不到 playit 的綁定網址")
+    raise RuntimeError(tr("拿不到 playit 的綁定網址"))
 
 
 def playit_stop_daemon():

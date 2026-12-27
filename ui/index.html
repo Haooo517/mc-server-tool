@@ -62,6 +62,7 @@ label.f{display:flex;flex-direction:column;gap:5px;color:var(--dim);font-size:13
 .dhead .t{font-size:18px;font-weight:700}
 .tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line)}
 .tabs button{all:unset;cursor:pointer;padding:10px 12px;color:var(--dim);border-bottom:2px solid transparent}
+#detail{min-width:0}.tabs{flex-wrap:wrap}.tabs button{white-space:nowrap}html[lang=en] .tabs button{padding:10px 7px;font-size:13px}
 .tabs button.on{color:var(--text);border-color:var(--accent)}
 .tbody{flex:1;overflow:auto;padding:16px 18px;min-height:0}
 .pane{display:none}.pane.on{display:block}
@@ -183,6 +184,7 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
     <button data-view="connect">🌐 連線</button>
     <div class="spacer"></div>
     <div class="upd" id="updBox" onclick="showUpdate()"></div>
+    <div class="row" style="padding:0 12px 4px"><select class="langSel" aria-label="Language" onchange="setLang(this.value)" style="width:100%"></select></div>
     <div class="faint" id="verLbl" style="padding:0 12px"></div>
     <div class="root" id="rootPath" title="打開資料夾"></div>
   </nav>
@@ -1034,7 +1036,7 @@ async function renderPlayers(){
         <button class="btn sm danger" onclick="playerAct('ban', $('#plName').value)">封鎖</button></div>
     </div>
     <div class="pgrid">
-      <div class="card"><h2>OP 管理員（${d.ops.length}）</h2><div class="list">${d.ops.map(n => row(n, b('取消','deop',n))).join('') || '<div class="faint">沒有</div>'}</div>
+      <div class="card"><h2>OP 管理員（${d.ops.length}）</h2><div class="list">${d.ops.map(n => row(n, b('取消 OP','deop',n))).join('') || '<div class="faint">沒有</div>'}</div>
         <div class="row" style="margin-top:10px"><button class="btn sm" onclick="applyDefOps()">加入預設名單的人</button>${d.ops.length ? '<button class="btn sm" onclick="saveOpsDefault()">把這份存成預設名單</button>' : ''}</div></div>
       <div class="card"><h2>封鎖名單（${d.banned.length}）</h2><div class="list">${d.banned.map(x => row(x.name, b('解除','pardon',x.name))).join('') || '<div class="faint">沒有</div>'}</div></div>
       <div class="card" style="grid-column:1/-1">
@@ -1581,12 +1583,13 @@ function renderSetup(){
   $('#suBack').style.visibility = su.step ? 'visible' : 'hidden'; $('#suNext').textContent = su.step === n-1 ? '完成' : '下一步';
   const o = (v, t, d) => `<div class="opt ${su.mode===v?'on':''}" onclick="su.mode='${v}';renderSetup()"><b>${t}</b><div class="muted">${d}</div></div>`;
   $('#suBody').innerHTML = [
-    () => `<h1>歡迎使用 MC 開服工具</h1><p class="sub">先決定伺服器和地圖要放在哪裡</p><div class="addr" style="font-size:14px"><span class="grow">${esc(i.root)}</span><button class="btn sm" onclick="setupFolder()">換資料夾</button></div>
+    () => `<select class="langSel" aria-label="Language" onchange="setLang(this.value)" style="width:auto;float:right"></select><h1>歡迎使用 MC 開服工具</h1><p class="sub">先決定伺服器和地圖要放在哪裡</p><div class="addr" style="font-size:14px"><span class="grow">${esc(i.root)}</span><button class="btn sm" onclick="setupFolder()">換資料夾</button></div>
       <p class="faint">這顆硬碟還有 ${i.free_gb} GB。每台伺服器大約用 0.5～5 GB，建議選空間多的硬碟，不要放在 OneDrive 裡。</p>`,
     () => `<h1>Minecraft 使用條款</h1><p class="sub">架伺服器前必須同意 Mojang 的 EULA，工具會自動下載伺服器檔和 Java</p><div class="toggle ${su.eula?'on':''}" onclick="su.eula=!su.eula;renderSetup()"><span>我同意 <a onclick="event.stopPropagation();openUrl('https://aka.ms/MinecraftEULA')">Minecraft EULA</a></span><span class="sw"></span></div>`,
     () => `<h1>朋友要怎麼連進來？</h1><p class="sub">之後隨時可以在「連線」頁改，也可以兩種都開</p><div class="list">${o('playit','playit.gg：朋友什麼都不用裝','會經過中繼站，偶爾比較卡。要註冊免費帳號')}${o('tailscale','Tailscale：最不卡','你和朋友都要裝 Tailscale，直接連線')}${o('lan','只跟同一個 Wi-Fi 的人玩','什麼都不用設定')}</div>`,
     () => `<h1>最後兩件事</h1><p class="sub">之後都可以在「預設設定」改</p><label class="f">你的 Minecraft 名稱（可留空，填了之後建的伺服器會自動給你 OP）<input type="text" id="suPlayer" value="${esc(su.player)}" oninput="su.player=this.value"></label>
       <label class="f" style="margin-top:14px">每台伺服器的記憶體${i.ram_total ? `（這台電腦有 ${fmtRam(i.ram_total)}）` : ''}<span><input type="range" min="1024" max="${Math.max(2048, Math.min(16384, Math.floor((i.ram_total||16384)*0.7/512)*512))}" step="512" value="${su.ram}" style="width:300px" oninput="su.ram=+this.value;$('#suRam').textContent=fmtRam(su.ram)"> <b id="suRam">${fmtRam(su.ram)}</b></span></label>`][su.step]();
+  fillLang();
 }
 async function setupFolder(){
   const r = await call('pick_files', 'any', false, true); if(!r.length) return;
@@ -1606,6 +1609,8 @@ async function setupGo(d){
 // ---------------------------------------------------------------- 啟動
 window.onerror = (m, src, line) => toast('介面錯誤：' + m + ' @' + line, 'err', 15000);
 window.onunhandledrejection = e => toast('介面錯誤：' + (e.reason && e.reason.message || e.reason), 'err', 15000);
+function fillLang(){ document.querySelectorAll('.langSel').forEach(x => { x.innerHTML = Object.entries(S.info.langs).map(([k, v]) => `<option value="${k}" ${k === S.info.lang ? 'selected' : ''}>🌐 ${v}</option>`).join(''); }); }
+async function setLang(l){ location.href = await call('set_language', l); }
 let booted = false;
 async function boot(){
   if(booted || !(window.pywebview && window.pywebview.api && window.pywebview.api.info)) return;
@@ -1613,6 +1618,7 @@ async function boot(){
   S.info = await api('info');
   $('#rootPath').textContent = S.info.root; $('#rootPath').onclick = () => api('open_folder', 'root');
   $('#verLbl').textContent = '版本 ' + S.info.version;
+  fillLang();
   await loadServers();
   if(S.info.needs_setup) openSetup();
   api('check_update').then(u => { S.upd = u; if(u.newer){ $('#updBox').style.display = 'block'; $('#updBox').textContent = `⬆ 有新版 ${u.latest}，按這裡更新`; } }).catch(()=>{});
