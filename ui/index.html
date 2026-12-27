@@ -153,6 +153,23 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
 .uptag{cursor:pointer;color:#0d1a0f;background:var(--warn);border-color:var(--warn)}
 .results{display:flex;flex-direction:column;gap:8px;max-height:460px;overflow:auto;margin-top:10px}
 .desc{color:var(--dim);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* 拖檔案 / 引導 / 連線檢查 */
+#dropOv{position:fixed;inset:14px;border:2px dashed var(--accent);border-radius:16px;background:rgba(15,24,17,.88);display:none;align-items:center;justify-content:center;z-index:40;pointer-events:none;font-size:20px;font-weight:700;text-align:center}
+#dropOv.on{display:flex}
+#dropOv small{display:block;font-size:13px;font-weight:400;color:var(--dim);margin-top:6px}
+.fi{background:#12141a;border:1px solid var(--line);border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:5px}
+.fi.off{opacity:.6}
+.fi .t{font-weight:600;word-break:break-all}
+.fi .pb{color:#ff9d9d;font-size:13px}.fi .nt{color:var(--dim);font-size:13px}
+.fi select{width:auto;max-width:100%}
+.ck-row{display:flex;gap:10px;padding:9px 12px;background:#12141a;border:1px solid var(--line);border-radius:8px;align-items:flex-start}
+.ck-row .ic{width:20px;height:20px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:1px;background:#2b3a52;color:#a9c9f2}
+.ck-row.ok .ic{background:#1f4425;color:var(--accent)}.ck-row.bad .ic{background:#4d2020;color:#ff9d9d}.ck-row.warn .ic{background:#4a3a14;color:#f3d48b}
+.ck-row .fx{color:var(--warn);font-size:13px}
+.opt{border:1px solid var(--line);background:#12141a;border-radius:10px;padding:12px 14px;cursor:pointer}
+.opt.on{border-color:var(--accent);background:#17261a}
+.stepdots{display:flex;gap:6px;margin-bottom:16px}.stepdots i{height:4px;flex:1;border-radius:4px;background:var(--line)}.stepdots i.on{background:var(--accent)}
+.upd{margin:0 4px 6px;padding:9px 12px;border-radius:8px;background:#17261a;border:1px solid var(--accent-d);cursor:pointer;font-size:13px;display:none}
 </style>
 </head>
 <body>
@@ -165,6 +182,8 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
     <button data-view="defaults">⚙️ 預設設定</button>
     <button data-view="connect">🌐 連線</button>
     <div class="spacer"></div>
+    <div class="upd" id="updBox" onclick="showUpdate()"></div>
+    <div class="faint" id="verLbl" style="padding:0 12px"></div>
     <div class="root" id="rootPath" title="打開資料夾"></div>
   </nav>
   <main>
@@ -172,6 +191,8 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
     <section class="view on" id="v-servers">
       <div class="row" style="margin-bottom:16px">
         <div class="grow"><h1>伺服器</h1><div class="muted">選版本、開服、管理地圖和設定</div></div>
+        <button class="btn" onclick="pickDrop()" title="也可以直接把檔案拖進視窗">📥 加入檔案</button>
+        <button class="btn" onclick="openLinks()">🔗 貼連結裝模組</button>
         <button class="btn" onclick="openModpack()">📦 從模組包建立</button>
         <button class="btn primary" onclick="openCreate()">＋ 新伺服器</button>
       </div>
@@ -230,6 +251,7 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
         <div class="list" id="defOps" style="margin-bottom:10px"></div>
         <div class="row"><input type="text" id="defOpName" placeholder="玩家名稱" style="width:220px" onkeydown="if(event.key==='Enter')addDefOp()"><button class="btn sm" onclick="addDefOp()">加入</button></div>
       </div>
+      <div class="card section" style="margin-top:22px"><h2>Discord 通知</h2><div id="dcBox" class="faint">讀取中…</div></div>
       <div class="card section" style="margin-top:22px"><h2>程式設定</h2><div id="appSet" class="faint">讀取中…</div></div>
     </section>
 
@@ -239,7 +261,13 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
         <div class="grow"><h1>讓朋友連進來</h1></div>
         <button class="btn" onclick="loadConnect()">重新整理</button>
       </div>
-      <p class="sub">不用設定路由器，透過 playit.gg 或 Tailscale 就能連。兩種可以同時開。</p>
+      <p class="sub">不用設定路由器，透過 playit.gg 或 Tailscale 就能讓外面的朋友連進來。兩種可以同時開。</p>
+      <div class="card section">
+        <h2>🩺 連線檢查</h2>
+        <p class="muted" style="margin-top:0">朋友連不進來的時候按這裡，會從伺服器一路檢查到外面，告訴你卡在哪裡。</p>
+        <div class="row"><select id="ckSrv" style="width:230px"></select><input type="text" id="ckFriend" placeholder="朋友的玩家名稱（可留空）" style="width:220px"><button class="btn primary" onclick="runCheck()">開始檢查</button></div>
+        <div class="list" id="ckOut" style="margin-top:12px"></div>
+      </div>
       <div class="conn" id="connCards"></div>
       <div class="conn" id="remoteCards" style="grid-template-columns:1fr 1fr;margin-top:14px"></div>
     </section>
@@ -294,6 +322,28 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
   </div>
   <div class="mfoot"><button class="btn ghost" onclick="closeModal('mPack')">取消</button><button class="btn primary" id="mpGo" disabled onclick="doModpack()">建立</button></div>
 </div></div>
+
+<!-- 拖檔案 -->
+<div id="dropOv"><div>放開就好<small>模組、插件、地圖、資料包、材質包、模組包都可以</small></div></div>
+<div class="modal" id="mDrop"><div class="mbox" style="width:min(680px,94vw)">
+  <h1>加入檔案</h1><p class="sub">確認每個檔案要放到哪裡</p>
+  <label class="f" style="margin-bottom:12px">伺服器<select id="dpSrv" onchange="reDrop()"></select></label>
+  <div class="list" id="dpList"></div>
+  <div class="mfoot"><button class="btn ghost" onclick="closeModal('mDrop')">取消</button><button class="btn primary" id="dpGo" onclick="doDrop()">開始</button></div>
+</div></div>
+
+<!-- 貼連結 -->
+<div class="modal" id="mLinks"><div class="mbox" style="width:min(720px,94vw)">
+  <h1>貼連結裝模組</h1><p class="sub">把地圖作者列的模組清單整段貼上就好，工具會自己找出網址（Modrinth、CurseForge）</p>
+  <textarea id="lkText" rows="6" placeholder="https://modrinth.com/mod/carpet&#10;https://www.curseforge.com/minecraft/mc-mods/…"></textarea>
+  <label class="f" style="margin-top:12px">裝到哪裡<select id="lkTo" onchange="lkPlan=null;renderLinks()"></select></label>
+  <div id="lkPlan" style="margin-top:12px"></div>
+  <div class="mfoot"><button class="btn ghost" onclick="closeModal('mLinks')">取消</button><button class="btn primary" id="lkGo" onclick="linksNext()">讀取連結</button></div>
+</div></div>
+
+<!-- 第一次使用 -->
+<div class="modal" id="mSetup"><div class="mbox"><div class="stepdots" id="suDots"></div><div id="suBody"></div>
+  <div class="mfoot"><button class="btn ghost" id="suBack" onclick="setupGo(-1)">上一步</button><button class="btn primary" id="suNext" onclick="setupGo(1)">下一步</button></div></div></div>
 
 <!-- 通用對話框 -->
 <div class="modal" id="mDlg"><div class="mbox" style="width:min(460px,92vw)">
@@ -373,7 +423,7 @@ function showView(v){
   if(v === 'worlds') loadWorlds();
   if(v === 'packs') loadPacks();
   if(v === 'defaults') loadDefaults();
-  if(v === 'connect'){ loadConnect(); loadRemoteCards(); }
+  if(v === 'connect'){ loadConnect(); loadRemoteCards(); fillCheck(); }
   if(v === 'servers') loadServers();
 }
 
@@ -576,7 +626,7 @@ async function renderMap(){
       <div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">資料包 datapacks</h2>
         <button class="btn sm" onclick="addAddons('datapacks','datapack',false)">加入 .zip</button>
         <button class="btn sm" onclick="addAddons('datapacks','any',true)">加入資料夾</button></div>
-      ${S.packs.length ? `<div class="row" style="margin-bottom:10px"><select id="mPack" style="width:300px">${S.packs.map(pk => `<option value="${pk.id}">${esc(pk.label)}</option>`).join('')}</select><button class="btn sm primary" onclick="installFromLib()">從資料包庫加入</button></div>` : ''}
+      ${S.packs.length ? `<div class="row" style="margin-bottom:10px"><select id="lpSel" style="width:300px">${S.packs.map(pk => `<option value="${pk.id}">${esc(pk.label)}</option>`).join('')}</select><button class="btn sm primary" onclick="installFromLib()">從資料包庫加入</button></div>` : ''}
       ${!s.has_world ? '<p class="faint">資料包會放進地圖資料夾裡的 datapacks；還沒有地圖的話，加入後會先建立資料夾，開服時生效。</p>' : ''}
       <div class="list">${packs.map(a => `<div class="li"><span>${a.folder?'📁':'📦'}</span><span class="grow">${esc(a.name)}</span><span class="faint">${a.size_kb} KB</span><button class="btn sm danger" onclick="removeAddon('datapacks','${esc(a.name)}')">移除</button></div>`).join('') || '<div class="faint">沒有資料包</div>'}</div>
       <p class="faint" style="margin-bottom:0">伺服器開著的時候加資料包，可以在主控台打 <code>reload</code> 載入。</p>
@@ -631,7 +681,9 @@ async function renderMods(){
   }
   let mods = await call('list_addons', s.name, 'mods');
   const cp = await call('client_pack_info', s.name);
+  const pend = await call('pending_mods', s.name);
   p.innerHTML = `
+    ${pendCard(s, pend)}
     <div class="card section">
       <h2>從 Modrinth 搜尋模組 <span class="faint">（只會列出支援 Fabric ${esc(s.mc_version)}、伺服器能用的）</span></h2>
       <div class="row"><input type="text" id="modQ" placeholder="輸入模組名稱，例如 lithium、jei、voice chat；留空顯示熱門" class="grow" style="flex:1"
@@ -799,6 +851,10 @@ async function renderAdv(){
         <select id="aJava">${[8,17,21,25].map(v => `<option ${v==s.java?'selected':''}>${v}</option>`).join('')}</select></label>
       <div style="margin-top:12px"><button class="btn primary" onclick="saveAdv()">儲存</button></div>
     </div>
+    <div class="card section"><h2>複製這台伺服器</h2>
+      <p class="muted" style="margin-top:0">連同模組、設定、OP 和白名單複製一份。想試新模組又怕弄壞的時候很好用，原本那台不會動。</p>
+      <div class="row"><button class="btn" onclick="cloneServer(true)">連地圖一起複製</button><button class="btn" onclick="cloneServer(false)">不要地圖，只複製設定和模組</button></div>
+    </div>
     <div class="card section"><h2>自動化</h2><div id="autoBox" class="faint">讀取中…</div></div>
     <div class="card section"><h2>升級 Minecraft 版本</h2><div id="upBox" class="faint">讀取中…</div></div>
     <div class="card section"><h2>伺服器種類</h2>
@@ -961,13 +1017,13 @@ async function renderPlayers(){
   const s = cur(); const p = document.querySelector('[data-p=players]');
   const d = await call('players_info', s.name);
   const head = n => `<img src="https://mc-heads.net/avatar/${encodeURIComponent(n)}/24" onerror="this.style.visibility='hidden'">`;
-  const row = (n, btns) => `<div class="pl">${head(n)}<span class="grow">${esc(n)}</span>${btns}</div>`;
+  const row = (n, btns) => `<div class="pl" data-n="${esc(n)}">${head(n)}<span class="grow">${esc(n)} <span class="faint rt"></span></span>${btns}</div>`;
   const b = (label, act, n, cls='') => `<button class="btn sm ${cls}" onclick="playerAct('${act}','${esc(n)}')">${label}</button>`;
   p.innerHTML = `
     ${!d.running ? '<div class="note info" style="margin-bottom:14px">伺服器沒開的時候，改動會直接寫進設定檔，下次開服生效。</div>' : ''}
     <div class="card section">
       <h2>線上玩家（${d.online.length}）</h2>
-      <div class="list">${d.online.map(n => row(n, b(d.ops.includes(n)?'取消 OP':'給 OP', d.ops.includes(n)?'deop':'op', n) + b('踢出','kick',n) + b('封鎖','ban',n,'danger'))).join('') || '<div class="faint">目前沒有人在線</div>'}</div>
+      <div class="list" id="onlineList">${d.online.map(n => row(n, b(d.ops.includes(n)?'取消 OP':'給 OP', d.ops.includes(n)?'deop':'op', n) + b('踢出','kick',n) + b('封鎖','ban',n,'danger'))).join('') || '<div class="faint">目前沒有人在線</div>'}</div>
     </div>
     <div class="card section">
       <h2>依名稱操作</h2>
@@ -988,6 +1044,7 @@ async function renderPlayers(){
       </div>
       <div class="card" style="grid-column:1/-1"><h2>遊玩時間</h2><div id="ptBox" class="faint">讀取中…</div></div>
     </div>`;
+  if(d.online.length) loadRoutes(s.name);
   const pt = await call('playtime', s.name);
   const fmtH = sec => sec >= 3600 ? (sec/3600).toFixed(1) + ' 小時' : Math.round(sec/60) + ' 分鐘';
   $('#ptBox').outerHTML = pt.length ? `<table class="pt"><tr><th>玩家</th><th>總時間</th><th>上線次數</th><th>最後上線</th></tr>${pt.map(x => `<tr><td>${head(x.name)} ${esc(x.name)}</td><td>${fmtH(x.seconds)}</td><td>${x.sessions || '—'}</td><td>${x.online ? '<span style="color:var(--accent)">● 線上</span>' : esc(x.last_seen || '—')}</td></tr>`).join('')}</table>`
@@ -1180,7 +1237,7 @@ async function deletePack(id){ const pk = S.packs.find(x => x.id === id);
   if(!await confirmDlg('刪除資料包', `確定要從資料包庫刪除「${esc(pk.label)}」嗎？（已經放進伺服器的不會受影響，會丟到資源回收筒）`, '刪除', true)) return;
   await call('delete_pack', id); loadPacks(); }
 async function installFromLib(){
-  const added = await call('install_packs', cur().name, [$('#mPack').value]);
+  const added = await call('install_packs', cur().name, [$("#lpSel").value]);
   toast('已加入：' + added.join('、') + (cur().status !== 'stopped' ? '，在主控台打 reload 載入' : ''), 'ok'); renderMap();
 }
 async function regenWorld(){
@@ -1296,7 +1353,7 @@ async function saveOpsDefault(){
   toast('預設 OP 名單已改成：' + r.map(o => o.name).join('、'), 'ok', 4000);
 }
 function loadDefaults(){
-  loadAppSettings(); loadDefOps();
+  loadAppSettings(); loadDefOps(); loadDiscord();
   const c = S.info.config;
   $('#defRam').value = c.default_ram_mb; $('#defRamLbl').textContent = fmtRam(c.default_ram_mb);
   propInputs($('#defForm'), c.default_props);
@@ -1356,6 +1413,196 @@ async function launchPlayit(){
 }
 async function savePlayit(){ await call('set_config', 'playit_address', $('#playitAddr').value.trim()); S.info = await api('info'); toast('已儲存', 'ok'); loadConnect(); }
 
+// ---------------------------------------------------------------- 拖檔案
+let dpPaths = [], dpItems = [], dragN = 0;
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+document.addEventListener('dragenter', e => { if(hasFiles(e)){ dragN++; $('#dropOv').classList.add('on'); } });
+document.addEventListener('dragleave', e => { if(hasFiles(e) && --dragN <= 0){ dragN = 0; $('#dropOv').classList.remove('on'); } });
+document.addEventListener('dragover', e => { if(hasFiles(e)) e.preventDefault(); });
+document.addEventListener('drop', e => { if(hasFiles(e)) e.preventDefault(); dragN = 0; $('#dropOv').classList.remove('on'); });
+function onFilesDropped(paths, n){
+  dragN = 0; $('#dropOv').classList.remove('on');
+  if(!paths.length){ if(n) toast('拿不到檔案位置，請改用右上角的「加入檔案」', 'err'); return; }
+  openDrop(paths);
+}
+async function pickDrop(){ const r = await call('pick_files', 'drop', true, false); if(r.length) openDrop(r); }
+const srvOpts = (filter, first='') => first + S.servers.filter(filter).map(s => `<option value="${esc(s.name)}">${esc(s.name)}（${TN[s.type]} ${esc(s.mc_version)}）</option>`).join('');
+async function openDrop(paths){
+  dpPaths = paths; S.servers = await call('list_servers');
+  $('#dpSrv').innerHTML = srvOpts(() => true) || '<option value="">（還沒有伺服器）</option>';
+  if(S.sel) $('#dpSrv').value = S.sel;
+  $('#mDrop').classList.add('on'); reDrop();
+}
+async function reDrop(){
+  $('#dpList').innerHTML = '<div class="faint">檢查檔案中…</div>'; $('#dpGo').disabled = true;
+  try{ dpItems = await runJob(await call('analyze_files', dpPaths, $('#dpSrv').value || null)); }
+  catch(e){ $('#dpList').innerHTML = `<div class="faint">${esc(e.message)}</div>`; return; }
+  const K = {mod:'🧩 模組', plugin:'🔌 插件', world:'🗺️ 地圖', datapack:'📦 資料包', resourcepack:'🎨 材質包', modpack:'📚 模組包', unknown:'❓ 不明'};
+  $('#dpList').innerHTML = dpItems.map((f, i) => `<div class="fi ${f.actions.length && !f.block ? '' : 'off'}">
+    <div class="row"><span class="tag">${K[f.kind] || K.unknown}</span><span class="t grow">${esc(f.title || f.name)}${f.version ? ` <span class="faint">${esc(f.version)}</span>` : ''}</span></div>
+    ${(f.problems||[]).map(x => `<div class="pb">⚠ ${esc(x)}</div>`).join('')}${(f.notes||[]).map(x => `<div class="nt">${esc(x)}</div>`).join('')}
+    ${f.actions.length ? `<select data-i="${i}">${f.actions.map(a => `<option value="${a.id}">${esc(a.label)}</option>`).join('')}<option value="" ${f.block ? 'selected' : ''}>跳過這個</option></select>` : ''}</div>`).join('');
+  $('#dpGo').disabled = !dpItems.some(f => f.actions.length);
+}
+async function doDrop(){
+  const items = [...document.querySelectorAll('#dpList select')].filter(x => x.value).map(x => ({path: dpItems[+x.dataset.i].path, action: x.value, title: dpItems[+x.dataset.i].title}));
+  if(!items.length) return toast('全部都跳過了，沒有東西要裝', 'err');
+  if(items.some(i => i.action === 'modpack_new') && !S.info.config.eula_accepted){
+    if(!await askEula()) return;
+  }
+  const srv = $('#dpSrv').value || null; closeModal('mDrop');
+  let r; try{ r = await runJob(await call('apply_files', srv, items)); }catch(e){ return; }
+  if(r.done.length) toast('完成：' + r.done.join('、'), 'ok', 7000);
+  r.errors.forEach(x => toast(x, 'err', 12000));
+  if(r.restart) toast('重新開服後新的模組才會載入', '', 8000);
+  if(r.created){ S.info = await api('info'); S.sel = r.created; }
+  $('#detail').dataset.built = ''; const v = document.querySelector('nav button.on').dataset.view; showView(v);
+}
+async function askEula(){
+  const ok = await confirmDlg('需要同意 Minecraft EULA', '開服前必須同意 <a onclick="openUrl(\'https://aka.ms/MinecraftEULA\')">Minecraft 使用者授權合約</a>。你同意嗎？', '我同意');
+  if(ok){ await call('set_config', 'eula_accepted', true); S.info = await api('info'); }
+  return ok;
+}
+
+// ---------------------------------------------------------------- 貼連結
+let lkPlan = null;
+async function openLinks(server){
+  lkPlan = null; S.servers = await call('list_servers');
+  $('#lkText').value = ''; $('#lkTo').innerHTML = srvOpts(s => s.type !== 'vanilla', '<option value="">＋ 建立一台新的伺服器</option>');
+  $('#lkTo').value = server || ''; $('#mLinks').classList.add('on'); renderLinks();
+}
+$('#lkText').addEventListener('input', () => { if(lkPlan){ lkPlan = null; renderLinks(); } });
+function renderLinks(){
+  const p = lkPlan, box = $('#lkPlan'); $('#lkGo').textContent = p ? '開始安裝' : '讀取連結'; $('#lkGo').disabled = false;
+  if(!p){ box.innerHTML = ''; return; }
+  const ST = {ok:['ok','✓','可以自動裝'], manual:['warn','!','要自己下載'], error:['bad','✕','不能裝'], skip:['','–','不用裝']};
+  const isNew = !$('#lkTo').value;
+  box.innerHTML = `${isNew ? `<div class="form" style="margin-bottom:12px">
+      <label class="f">Minecraft 版本<select id="lkMc" onchange="linksRead(this.value)">${p.versions.map(v => `<option value="${esc(v)}" ${v===p.mc?'selected':''}>${esc(v)}（${p.counts[v]}/${p.total} 個支援）</option>`).join('')}</select></label>
+      <label class="f">伺服器名稱<input type="text" id="lkName" placeholder="模組伺服器 ${esc(p.mc||'')}" value="${esc(S.lkName||'')}" oninput="S.lkName=this.value"></label></div>` : ''}
+    <div class="list" style="max-height:300px;overflow:auto">${p.items.map(i => `<div class="ck-row ${ST[i.state][0]}"><span class="ic">${ST[i.state][1]}</span><div class="grow"><b>${esc(i.title)}</b> <span class="faint">${esc(i.source||'')}</span><div class="faint">${esc(i.reason || i.file || '')}</div>${i.note ? `<div class="faint">${esc(i.note)}</div>` : ''}</div><span class="faint">${ST[i.state][2]}</span></div>`).join('')}</div>
+    ${p.items.some(i => i.state === 'manual') ? '<p class="faint">要自己下載的，裝好後會列在「模組」分頁，下載完把檔案拖進視窗就會裝好。</p>' : ''}`;
+  $('#lkGo').disabled = !p.items.some(i => i.state === 'ok' || i.state === 'manual') || !p.mc;
+}
+async function linksRead(mc){
+  const to = $('#lkTo').value, s = S.servers.find(x => x.name === to);
+  $('#lkGo').disabled = true;
+  try{ lkPlan = await runJob(await call('resolve_links', $('#lkText').value, s ? s.mc_version : (mc || null), s ? s.type : null)); }catch(e){}
+  renderLinks();
+}
+async function linksNext(){
+  if(!lkPlan) return linksRead();
+  const to = $('#lkTo').value || null;
+  if(!to && !S.info.config.eula_accepted && !await askEula()) return;
+  const opts = {text: $('#lkText').value, mc: lkPlan.mc, kind: lkPlan.kind, server: to, name: S.lkName || '', ram_mb: S.info.config.default_ram_mb, eula: !!S.info.config.eula_accepted};
+  closeModal('mLinks');
+  let r; try{ r = await runJob(await call('install_links', opts)); }catch(e){ return; }
+  S.lkName = ''; S.info = await api('info'); S.sel = r.server; S.tab = 'mods'; $('#detail').dataset.built = ''; showView('servers');
+  if(r.done.length) toast(`已裝好 ${r.done.length} 個：${r.done.join('、')}`, 'ok', 8000);
+  r.errors.forEach(x => toast(x, 'err', 12000));
+  if(r.manual.length) toast(`還有 ${r.manual.length} 個要自己下載，列在「模組」分頁`, '', 9000);
+}
+function pendCard(s, pend){
+  const add = `<div class="card section"><div class="row"><span class="grow muted">可以把 .jar 直接拖進視窗，或貼上模組網址，缺的前置會自動補上。</span><button class="btn sm" onclick="openLinks('${esc(s.name)}')">🔗 貼連結</button><button class="btn sm" onclick="checkDeps()">檢查缺少的前置</button></div></div>`;
+  if(!pend.length) return add;
+  return `<div class="card section" style="border-color:#5a4a20"><h2>還有 ${pend.length} 個模組要自己下載</h2>
+    <p class="muted" style="margin-top:0">這些作者不讓工具自動下載。按「打開」下載後，把檔案拖進這個視窗就會裝好。</p>
+    <div class="list">${pend.map(x => `<div class="li"><span class="grow"><b>${esc(x.title)}</b> <span class="faint">${esc(x.file||'')}</span></span><button class="btn sm primary" onclick="openUrl('${esc(x.url)}')">打開</button><button class="btn sm" onclick="dropPending('${esc(x.url)}')">不用了</button></div>`).join('')}</div></div>` + add;
+}
+async function dropPending(u){ await call('dismiss_pending', cur().name, u); renderMods(); }
+async function checkDeps(){
+  let r; try{ r = await runJob(await call('install_missing', cur().name)); }catch(e){ return; }
+  if(r.installed.length) toast('已補上：' + r.installed.join('、'), 'ok', 7000);
+  if(r.failed.length) toast('找不到這些前置：' + r.failed.join('、'), 'err', 10000);
+  if(!r.installed.length && !r.failed.length) toast('沒有缺前置', 'ok');
+  renderMods();
+}
+
+// ---------------------------------------------------------------- 複製伺服器
+async function cloneServer(world){
+  const s = cur(); const n = await promptDlg('複製品的名稱', s.name + ' 複製'); if(!n) return;
+  let r; try{ r = await runJob(await call('clone_server', s.name, n, world)); }catch(e){ return; }
+  S.sel = r; S.tab = 'console'; $('#detail').dataset.built = ''; loadServers(); toast(`「${r}」複製好了`, 'ok', 5000);
+}
+
+// ---------------------------------------------------------------- 連線檢查
+async function loadRoutes(name){
+  try{
+    const r = await api('player_routes', name);
+    r.forEach(x => { const el = [...document.querySelectorAll('#onlineList .pl')].find(e => e.dataset.n === x.name); if(el) el.querySelector('.rt').textContent = routeText(x); });
+  }catch(e){}
+}
+const routeText = x => `${x.label}${x.via ? '（' + x.via + '）' : ''}${x.ms != null ? ` · ${x.ms} ms` : ''}`;
+async function fillCheck(){
+  S.servers = await call('list_servers');
+  $('#ckSrv').innerHTML = srvOpts(() => true); const run = S.servers.find(s => s.status === 'running');
+  $('#ckSrv').value = run ? run.name : (S.sel || '');
+}
+async function runCheck(){
+  const n = $('#ckSrv').value; if(!n) return toast('還沒有伺服器', 'err');
+  $('#ckOut').innerHTML = '<div class="faint">檢查中，大約需要 10～20 秒…</div>';
+  let r; try{ r = await runJob(await call('check_connection', n, $('#ckFriend').value.trim() || null)); }catch(e){ $('#ckOut').innerHTML = ''; return; }
+  const IC = {ok:'✓', bad:'✕', warn:'!', info:'i'};
+  const BTN = {firewall:['加規則','fixFirewall()'], playit:['啟動 playit','launchPlayit()'], tailscale:['開啟 Tailscale',"api('launch_tailscale')"], players:['去玩家分頁',`S.sel='${esc(n)}';S.tab='players';$('#detail').dataset.built='';showView('servers')`]};
+  const bad = r.items.filter(i => i.state === 'bad').length;
+  $('#ckOut').innerHTML = `<div class="note ${bad ? '' : 'info'}">${bad ? `找到 ${bad} 個會讓朋友連不進來的問題` : '伺服器這邊沒有發現問題'}</div>` +
+    r.items.map(i => `<div class="ck-row ${i.state}"><span class="ic">${IC[i.state]}</span><div class="grow"><b>${esc(i.title)}</b>${i.detail ? `<div class="faint">${esc(i.detail)}</div>` : ''}${i.fix ? `<div class="fx">${esc(i.fix)}</div>` : ''}</div>${i.action ? `<button class="btn sm" onclick="${BTN[i.action][1]}">${BTN[i.action][0]}</button>` : ''}</div>`).join('') +
+    (r.players.length ? `<h2 style="margin:12px 0 4px">現在在線的人</h2>` + r.players.map(x => `<div class="pl"><span class="grow">${esc(x.name)}</span><span class="faint">${esc(routeText(x))}${x.route === 'playit' ? '（playit 測不到延遲）' : ''}</span></div>`).join('') : '');
+}
+async function fixFirewall(){ try{ await runJob(await call('add_firewall_rule')); toast('已加上防火牆規則', 'ok'); runCheck(); }catch(e){} }
+
+// ---------------------------------------------------------------- Discord
+async function loadDiscord(){
+  const d = await call('discord_settings');
+  $('#dcBox').outerHTML = `<div id="dcBox"><p class="muted" style="margin-top:0">伺服器有動靜時傳訊息到你的 Discord 頻道，手機有裝 Discord 就會收到。</p>
+    <ol class="steps" style="margin-bottom:10px"><li>在 Discord 頻道按 ⚙️ 編輯頻道 → 整合 → Webhook → 新 Webhook</li><li>按「複製 Webhook 網址」，貼到下面按儲存</li></ol>
+    <div class="row"><input type="text" id="dcUrl" value="${esc(d.url)}" placeholder="https://discord.com/api/webhooks/…" class="grow" style="flex:1"><button class="btn primary" onclick="saveDiscord()">儲存</button><button class="btn" onclick="testDiscord()">傳測試訊息</button></div>
+    <div class="form" style="margin-top:12px">${Object.entries(d.labels).map(([k, l]) => `<div class="toggle ${d.events[k] ? 'on' : ''}" onclick="this.classList.toggle('on');call('save_discord', null, {${k}: this.classList.contains('on')})"><span>${l}</span><span class="sw"></span></div>`).join('')}</div>
+    <p class="faint" style="margin-bottom:0">這個網址等於頻道的發言權，不要傳給別人。</p></div>`;
+}
+async function saveDiscord(){ await call('save_discord', $('#dcUrl').value, null); toast('已儲存', 'ok'); }
+async function testDiscord(){ await saveDiscord(); await call('test_discord'); toast('已送出，看一下 Discord', 'ok'); }
+
+// ---------------------------------------------------------------- 更新
+async function showUpdate(){
+  const u = S.upd; const run = S.servers.filter(s => s.status !== 'stopped').map(s => s.name);
+  if(!await confirmDlg(`更新到 ${u.latest}`, `<div style="white-space:pre-wrap;max-height:240px;overflow:auto">${esc(u.notes || '')}</div><p>工具會自動關掉再重新打開。${run.length ? `<b>正在執行的伺服器（${esc(run.join('、'))}）會先存檔關閉。</b>` : ''}</p>`, '更新')) return;
+  try{ await runJob(await call('install_update')); toast('正在重新打開…', 'ok', 20000); }catch(e){}
+}
+
+// ---------------------------------------------------------------- 第一次使用
+let su = null;
+async function openSetup(){
+  const i = await call('setup_info');
+  su = {step:0, info:i, eula:false, ram:i.suggest_ram, mode:'playit', player:''}; $('#mSetup').classList.add('on'); renderSetup();
+}
+function renderSetup(){
+  const n = 4, i = su.info; $('#suDots').innerHTML = Array.from({length:n}, (_, k) => `<i class="${k <= su.step ? 'on' : ''}"></i>`).join('');
+  $('#suBack').style.visibility = su.step ? 'visible' : 'hidden'; $('#suNext').textContent = su.step === n-1 ? '完成' : '下一步';
+  const o = (v, t, d) => `<div class="opt ${su.mode===v?'on':''}" onclick="su.mode='${v}';renderSetup()"><b>${t}</b><div class="muted">${d}</div></div>`;
+  $('#suBody').innerHTML = [
+    () => `<h1>歡迎使用 MC 開服工具</h1><p class="sub">先決定伺服器和地圖要放在哪裡</p><div class="addr" style="font-size:14px"><span class="grow">${esc(i.root)}</span><button class="btn sm" onclick="setupFolder()">換資料夾</button></div>
+      <p class="faint">這顆硬碟還有 ${i.free_gb} GB。每台伺服器大約用 0.5～5 GB，建議選空間多的硬碟，不要放在 OneDrive 裡。</p>`,
+    () => `<h1>Minecraft 使用條款</h1><p class="sub">架伺服器前必須同意 Mojang 的 EULA，工具會自動下載伺服器檔和 Java</p><div class="toggle ${su.eula?'on':''}" onclick="su.eula=!su.eula;renderSetup()"><span>我同意 <a onclick="event.stopPropagation();openUrl('https://aka.ms/MinecraftEULA')">Minecraft EULA</a></span><span class="sw"></span></div>`,
+    () => `<h1>朋友要怎麼連進來？</h1><p class="sub">之後隨時可以在「連線」頁改，也可以兩種都開</p><div class="list">${o('playit','playit.gg：朋友什麼都不用裝','會經過中繼站，偶爾比較卡。要註冊免費帳號')}${o('tailscale','Tailscale：最不卡','你和朋友都要裝 Tailscale，直接連線')}${o('lan','只跟同一個 Wi-Fi 的人玩','什麼都不用設定')}</div>`,
+    () => `<h1>最後兩件事</h1><p class="sub">之後都可以在「預設設定」改</p><label class="f">你的 Minecraft 名稱（可留空，填了之後建的伺服器會自動給你 OP）<input type="text" id="suPlayer" value="${esc(su.player)}" oninput="su.player=this.value"></label>
+      <label class="f" style="margin-top:14px">每台伺服器的記憶體${i.ram_total ? `（這台電腦有 ${fmtRam(i.ram_total)}）` : ''}<span><input type="range" min="1024" max="${Math.max(2048, Math.min(16384, Math.floor((i.ram_total||16384)*0.7/512)*512))}" step="512" value="${su.ram}" style="width:300px" oninput="su.ram=+this.value;$('#suRam').textContent=fmtRam(su.ram)"> <b id="suRam">${fmtRam(su.ram)}</b></span></label>`][su.step]();
+}
+async function setupFolder(){
+  const r = await call('pick_files', 'any', false, true); if(!r.length) return;
+  await call('setup_root', r[0]); su.info = await call('setup_info'); S.info = await api('info'); $('#rootPath').textContent = S.info.root; renderSetup();
+}
+async function setupGo(d){
+  if(d > 0 && su.step === 1 && !su.eula) return toast('要同意才能繼續', 'err');
+  if(d > 0 && su.step === 3){
+    await call('finish_setup', {eula:su.eula, ram_mb:su.ram, mode:su.mode, player:su.player});
+    closeModal('mSetup'); S.info = await api('info'); await loadServers(); toast('設定好了，來開第一台伺服器吧', 'ok', 5000);
+    if(su.mode !== 'lan') toast('開好之後到左邊「連線」頁，照步驟設定讓朋友連進來', '', 9000);
+    return openCreate();
+  }
+  su.step = Math.max(0, su.step + d); renderSetup();
+}
+
 // ---------------------------------------------------------------- 啟動
 window.onerror = (m, src, line) => toast('介面錯誤：' + m + ' @' + line, 'err', 15000);
 window.onunhandledrejection = e => toast('介面錯誤：' + (e.reason && e.reason.message || e.reason), 'err', 15000);
@@ -1365,7 +1612,10 @@ async function boot(){
   booted = true;
   S.info = await api('info');
   $('#rootPath').textContent = S.info.root; $('#rootPath').onclick = () => api('open_folder', 'root');
+  $('#verLbl').textContent = '版本 ' + S.info.version;
   await loadServers();
+  if(S.info.needs_setup) openSetup();
+  api('check_update').then(u => { S.upd = u; if(u.newer){ $('#updBox').style.display = 'block'; $('#updBox').textContent = `⬆ 有新版 ${u.latest}，按這裡更新`; } }).catch(()=>{});
   pollLog();
   setInterval(() => { if($('#v-servers').classList.contains('on')) loadServers(); }, 4000);
 }

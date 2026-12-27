@@ -36,17 +36,30 @@ TYPE_NAMES = {"vanilla": "原版", "fabric": "Fabric", "paper": "Paper", "purpur
 PLUGIN_TYPES = ("paper", "purpur")
 ADOPTIUM = "https://api.adoptium.net/v3/binary/latest/{v}/ga/windows/x64/{img}/hotspot/normal/eclipse"
 PLAYIT_GUI_URL = "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-gui-windows-x86_64-signed.exe"
-TAILSCALE_EXE = r"C:\Program Files\Tailscale\tailscale.exe"
+TAILSCALE_EXE = shutil.which("tailscale") or r"C:\Program Files\Tailscale\tailscale.exe"
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+# 記住使用者選的資料夾（exe 放哪裡都沒關係）
+ROOT_POINTER = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MCServerTool", "root.txt")
 
 
 def _default_root():
     if os.environ.get("MCST_ROOT"):
         return os.environ["MCST_ROOT"]
     here = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
-    if os.path.basename(here).lower() == "app":  # exe 放在 <root>\app\ 裡
-        return os.path.dirname(here)
-    return os.path.join(here, "MinecraftServers")  # 其他情況：資料放在程式旁邊的 MinecraftServers
+    up = os.path.dirname(here)
+    if os.path.basename(here).lower() == "app" and os.path.exists(os.path.join(up, "data", "config.json")):
+        return up                          # exe 放在 <資料夾>/app/ 裡
+    beside = os.path.join(here, "MinecraftServers")
+    if getattr(sys, "frozen", False) and not os.path.exists(os.path.join(beside, "data", "config.json")):
+        try:                               # 第一次使用時選了別的資料夾
+            saved = open(ROOT_POINTER, encoding="utf-8").read().strip()
+            if saved and os.path.exists(os.path.join(saved, "data", "config.json")):
+                return saved
+        except OSError:
+            pass
+    return beside                          # 其他情況：資料放在程式旁邊的 MinecraftServers
 
 
 ROOT = _default_root()
@@ -54,6 +67,52 @@ DIRS = {k: os.path.join(ROOT, k) for k in ("servers", "worlds", "datapacks", "re
 CONFIG_PATH = os.path.join(DIRS["data"], "config.json")
 for _d in DIRS.values():
     os.makedirs(_d, exist_ok=True)
+
+
+def set_root(path):
+    """第一次使用時換資料夾（只在還沒有任何伺服器的時候用）。"""
+    global ROOT, CONFIG_PATH, PLAYIT_DATA, PLAYIT_SECRET
+    path = os.path.abspath(path)
+    low = path.lower()
+    if "onedrive" in low:
+        raise RuntimeError("不要放在 OneDrive 裡，同步會跟伺服器搶檔案，地圖可能會壞掉")
+    if low.startswith((os.environ.get("ProgramFiles", "c:\\program files").lower(), os.environ.get("SystemRoot", "c:\\windows").lower())):
+        raise RuntimeError("這個資料夾需要系統管理員權限，請換一個")
+    if os.path.isdir(path) and os.listdir(path) and not os.path.exists(os.path.join(path, "data", "config.json")):
+        path = os.path.join(path, "MinecraftServers")     # 選到有東西的資料夾就在裡面開一個新的
+    if os.path.normcase(path) == os.path.normcase(os.path.abspath(ROOT)):
+        return ROOT
+    try:
+        for k in DIRS:
+            os.makedirs(os.path.join(path, k), exist_ok=True)
+        t = os.path.join(path, "cache", "write.test")
+        open(t, "w").close()
+        os.remove(t)
+    except OSError:
+        raise RuntimeError("沒辦法在這個資料夾裡寫檔案，請換一個")
+    old_root, old = ROOT, dict(DIRS)
+    ROOT = path
+    for k in DIRS:
+        DIRS[k] = os.path.join(path, k)
+    CONFIG_PATH = os.path.join(DIRS["data"], "config.json")
+    PLAYIT_DATA = os.path.join(DIRS["tools"], "playit-data")
+    PLAYIT_SECRET = os.path.join(PLAYIT_DATA, "playit.toml")
+    os.makedirs(os.path.dirname(ROOT_POINTER), exist_ok=True)
+    with open(ROOT_POINTER, "w", encoding="utf-8") as f:
+        f.write(path)
+    # 原本自動建立的空資料夾順手清掉；裡面有東西的不動
+    try:
+        cfg = os.path.join(old["data"], "config.json")
+        if not os.listdir(old["servers"]):
+            os.remove(cfg)
+    except OSError:
+        pass
+    for d in [*old.values(), old_root]:
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass
+    return ROOT
 
 # ---------------------------------------------------------------- server.properties 常用欄位
 PROP_FIELDS = [
@@ -282,6 +341,9 @@ class Jobs:
     def get(self, jid):
         j = self.jobs.get(jid)
         return j.to_dict() if j else None
+
+    def active_count(self, exclude=None):
+        return sum(1 for j in self.jobs.values() if not j.done and j is not exclude)
 
     def active(self):
         return [j.to_dict() for j in self.jobs.values() if not j.done]
@@ -802,8 +864,10 @@ SWALLOW = re.compile(r"(The game is running normally|Target tick rate|Average ti
 
 
 class ServerProcess:
-    def __init__(self, name, popen, playtime_path=None):
+    def __init__(self, name, popen, playtime_path=None, on_event=None):
         self.name = name
+        self.on_event = on_event or (lambda *a: None)
+        self.conns = {}               # 玩家 -> {ip}，看他是從哪條路連進來的
         self.p = popen
         self.playtime_path = playtime_path
         self.sessions = {}            # 玩家 -> 上線時間
@@ -852,16 +916,23 @@ class ServerProcess:
             if "Done (" in line and "For help" in line:
                 self.state = "running"
                 self.last_occupied = time.time()
+                self.on_event("start", self.name)
+            m = re.search(r"\]: (\w{1,16})\[/?([^\]]+)\] logged in with entity id", line)
+            if m:
+                ip = m.group(2)
+                self.conns[m.group(1)] = {"ip": "local" if ip == "local" else re.sub(r":\d+$", "", ip).strip("[]")}
             m = re.search(r"\]: (?:System chat: )?(\w{1,16}) joined the game", line)
             if m:
                 self.players.add(m.group(1))
                 self.activity_since_backup = True
                 self._join(m.group(1))
+                self.on_event("join", self.name, m.group(1))
             m = re.search(r"\]: (?:System chat: )?(\w{1,16}) left the game", line)
             if m:
                 self.players.discard(m.group(1))
                 self.last_occupied = time.time()
                 self._leave(m.group(1))
+                self.on_event("leave", self.name, m.group(1))
             if "Can't keep up!" in line:
                 self.lag_warnings += 1
             if "Stopping server" in line or "Stopping the server" in line:
@@ -871,6 +942,9 @@ class ServerProcess:
         self.state = "stopped"
         for pl in list(self.sessions):
             self._leave(pl)
+        self.players.clear()
+        self.on_event("crash" if self.crashed else "stop", self.name,
+                      "" if not self.crashed else f"結束代碼 {self.p.returncode}")
         self.add_line(f"[{APP_NAME}] 伺服器已關閉（結束代碼 {self.p.returncode}）")
 
     # ---- 遊玩時間
@@ -1035,6 +1109,7 @@ class ServerManager:
         self.library = library
         self.procs = {}
         self.restarts = {}   # name -> [時間戳記]
+        self.notify = lambda *a: None   # 由 extras 設定（Discord 通知）
         self.jobs = None     # 由 app 設定，讓自動重開也能用背景工作
         threading.Thread(target=self._supervisor, daemon=True).start()
 
@@ -1254,7 +1329,8 @@ class ServerManager:
                "-jar", "server.jar", "nogui"]
         p = subprocess.Popen(cmd, cwd=sdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW)
-        self.procs[name] = ServerProcess(name, p, os.path.join(sdir, "mcst-playtime.json"))
+        self.procs[name] = ServerProcess(name, p, os.path.join(sdir, "mcst-playtime.json"),
+                                         on_event=lambda *a: self.notify(*a))
         m["last_started"] = now_str()
         self.save_meta(name, m)
         return name
@@ -1450,6 +1526,7 @@ class ServerManager:
         except Exception as e:
             if p:
                 p.add_line(f"[{APP_NAME}] 自動備份失敗：{e}")
+            self.notify("backup_fail", name, str(e)[:200])
 
     # ---- 遊戲規則
     def gamerules(self, name):
@@ -1942,13 +2019,19 @@ class ServerManager:
         f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
         mr = os.path.join(DIRS["cache"], "pack.mrpack")
         download(f["url"], mr, job, "下載模組包")
+        return self.install_mrpack(job, mr, name or proj.get("title"), ram_mb, eula,
+                                   {"title": proj.get("title"), "slug": proj.get("slug"), "version": v.get("version_number")})
+
+    def install_mrpack(self, job, mr, name, ram_mb=6144, eula=False, info=None):
+        """用 .mrpack 檔建立伺服器（Modrinth 下載的或使用者自己的）。"""
         with zipfile.ZipFile(mr) as z:
             idx = json.loads(z.read("modrinth.index.json").decode("utf-8"))
             deps = idx.get("dependencies", {})
             mc = deps.get("minecraft")
             if not mc or "fabric-loader" not in deps:
                 raise RuntimeError("這個模組包不是 Fabric 的，目前只支援 Fabric")
-            name = slug(name or proj.get("title") or "modpack")
+            info = info or {"title": idx.get("name"), "slug": "", "version": idx.get("versionId")}
+            name = slug(name or idx.get("name") or "modpack")
             self.create(job, name, "fabric", mc, ram_mb, eula=eula, loader_version=deps.get("fabric-loader"))
             sdir = self.path(name)
             try:
@@ -1982,7 +2065,7 @@ class ServerManager:
                 if mod_idx:
                     write_json(os.path.join(sdir, "mods", MOD_INDEX), mod_idx)
                 m = self.meta(name)
-                m.update(modpack={"title": proj.get("title"), "slug": proj.get("slug"), "version": v.get("version_number")})
+                m.update(modpack=info)
                 self.save_meta(name, m)
             except Exception:
                 shutil.rmtree(sdir, ignore_errors=True)

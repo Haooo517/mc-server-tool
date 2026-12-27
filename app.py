@@ -15,6 +15,8 @@ import webbrowser
 import webview
 
 import backend as B
+import extras as X
+from version import VERSION
 
 
 def resource(rel):
@@ -149,6 +151,8 @@ class Api:
         self._packs = B.DatapackLibrary()
         self._servers = B.ServerManager(self._cfg, self._versions, self._library, self._packs)
         self._jobs = B.Jobs()
+        self._extras = X.Extras(self._cfg, self._servers, self._library, self._packs)
+        self._quit = None
         self._remote = RemoteServer(self)
         self._window = None
 
@@ -164,7 +168,8 @@ class Api:
 
     def info(self):
         return self._ok({"root": B.ROOT, "app": B.APP_NAME, "prop_fields": B.PROP_FIELDS,
-                         "config": self._cfg.data, "javas": B.installed_javas()})
+                         "config": self._cfg.data, "javas": B.installed_javas(), "version": VERSION,
+                         "needs_setup": not self._cfg.get("setup_done") and not self._servers.list()})
 
     def job(self, jid):
         return self._ok(self._jobs.get(jid))
@@ -195,6 +200,7 @@ class Api:
             "jar": ("模組 (*.jar)", "所有檔案 (*.*)"),
             "datapack": ("資料包 (*.zip)", "所有檔案 (*.*)"),
             "any": ("所有檔案 (*.*)",),
+            "drop": ("模組、地圖、資料包 (*.jar;*.zip;*.mrpack)", "所有檔案 (*.*)"),
         }[kind]
         FD = getattr(webview, "FileDialog", None)
         if folder:
@@ -299,6 +305,113 @@ class Api:
 
     def save_ops_as_default(self, name):
         return self._wrap(self._servers.save_ops_as_default, name)
+
+    # ------------------------------------------------ 拖檔案、貼連結
+    def analyze_files(self, paths, server=None):
+        return self._ok(self._jobs.start("檢查檔案", lambda job: self._extras.analyze(paths, server)))
+
+    def apply_files(self, server, items):
+        return self._ok(self._jobs.start("安裝檔案", self._extras.apply, server, items))
+
+    def resolve_links(self, text, mc=None, kind=None):
+        return self._ok(self._jobs.start("讀取模組連結", self._extras.resolve_links, text, mc, kind))
+
+    def install_links(self, opts):
+        if opts.get("eula"):
+            self._cfg.set("eula_accepted", True)
+        return self._ok(self._jobs.start("安裝連結裡的模組", self._extras.install_links, opts["text"], opts.get("mc"), opts.get("kind"),
+                                         opts.get("server"), opts.get("name"), opts.get("ram_mb", 4096), bool(opts.get("eula"))))
+
+    def pending_mods(self, name):
+        return self._wrap(self._extras.pending, name)
+
+    def dismiss_pending(self, name, url):
+        return self._wrap(self._extras.dismiss_pending, name, url)
+
+    def install_missing(self, name):
+        def run(job):
+            r = self._extras.install_missing(job, name)
+            self._servers.client_pack_refresh(name)
+            return r
+        return self._ok(self._jobs.start("補齊前置模組", run))
+
+    # ------------------------------------------------ 複製伺服器
+    def clone_server(self, name, new, with_world=True):
+        return self._ok(self._jobs.start(f"複製 {name}", self._extras.clone, name, new, bool(with_world)))
+
+    # ------------------------------------------------ 連線檢查
+    def check_connection(self, name, friend=None):
+        return self._ok(self._jobs.start("連線檢查", self._extras.check_connection, name, friend))
+
+    def player_routes(self, name):
+        return self._wrap(self._extras.player_routes, name)
+
+    def add_firewall_rule(self):
+        return self._ok(self._jobs.start("加防火牆規則", lambda job: X.add_firewall_rule()))
+
+    # ------------------------------------------------ Discord
+    def discord_settings(self):
+        return self._wrap(self._extras.notifier.settings)
+
+    def save_discord(self, url=None, events=None):
+        return self._wrap(self._extras.notifier.save, url, events)
+
+    def test_discord(self):
+        return self._wrap(self._extras.notifier.send, "✅ 開服工具的通知設定成功，之後伺服器有動靜會在這裡告訴你")
+
+    # ------------------------------------------------ 更新
+    def check_update(self):
+        return self._wrap(X.check_update)
+
+    def install_update(self):
+        def run(job):
+            if not getattr(sys, "frozen", False):
+                raise RuntimeError("要用打包好的 exe 才能自動更新")
+            if self._jobs.active_count(exclude=job):
+                raise RuntimeError("還有其他工作在進行，做完再更新")
+            u = X.download_update(job)
+            job.update("安全關閉伺服器，準備重開…")
+            self._servers.stop_all()
+            X.launch_swap(u["path"], sys.executable)
+            threading.Timer(1.5, self._quit).start()
+            return u["version"]
+        return self._ok(self._jobs.start("更新開服工具", run))
+
+    # ------------------------------------------------ 第一次使用
+    def setup_info(self):
+        def go():
+            total = None
+            try:
+                import psutil
+                total = round(psutil.virtual_memory().total / 1048576)
+            except Exception:
+                pass
+            free = round(B.shutil.disk_usage(B.ROOT).free / 1073741824)
+            return {"root": B.ROOT, "ram_total": total, "free_gb": free, "tailscale": os.path.exists(B.TAILSCALE_EXE),
+                    "suggest_ram": max(2048, min(6144, (total // 4) // 512 * 512)) if total else 4096}
+        return self._wrap(go)
+
+    def setup_root(self, path):
+        def go():
+            if self._servers.list():
+                raise RuntimeError("已經有伺服器了，不能換資料夾")
+            B.set_root(path)
+            self._cfg.__init__()      # 重新讀新資料夾裡的設定
+            return B.ROOT
+        return self._wrap(go)
+
+    def finish_setup(self, opts):
+        def go():
+            if not opts.get("eula"):
+                raise RuntimeError("要同意 Minecraft EULA 才能開服")
+            self._cfg.set("eula_accepted", True)
+            self._cfg.set("default_ram_mb", int(opts.get("ram_mb") or 4096))
+            if opts.get("mode") in ("playit", "tailscale", "lan"):
+                self._cfg.set("connection_mode", opts["mode"])
+            if (opts.get("player") or "").strip():
+                self._servers.add_default_op(opts["player"])
+            self._cfg.set("setup_done", True)
+        return self._wrap(go)
 
     # ------------------------------------------------ 地圖
     def list_worlds(self):
@@ -638,7 +751,7 @@ def set_autostart(on):
         raise RuntimeError("建立開機啟動捷徑失敗")
 
 
-INSTANCE_PORT = 25599
+INSTANCE_PORT = int(os.environ.get("MCST_INSTANCE_PORT") or 25599)
 
 
 def other_instance_running():
@@ -687,6 +800,32 @@ def main():
             if state["tray"]:
                 state["tray"].stop()
             window.destroy()
+    api._quit = quit_all
+
+    # ---- 把檔案拖進視窗：瀏覽器只給檔名，完整路徑要從 pywebview 拿
+    def on_drop(e):
+        files = (e.get("dataTransfer") or {}).get("files") or []
+        paths = [f.get("pywebviewFullPath") for f in files if f.get("pywebviewFullPath")]
+        window.evaluate_js(f"onFilesDropped({json.dumps(paths, ensure_ascii=False)}, {len(files)})")
+
+    def on_loaded():
+        try:
+            from webview.dom import DOMEventHandler
+            window.dom.document.events.drop += DOMEventHandler(on_drop, True, True)
+            drop_ok = True
+        except Exception:
+            drop_ok = False
+        out = os.environ.get("MCST_SELFTEST")      # 打包後的自我測試：確認介面和後端都有起來，寫結果後結束
+        if out:
+            def probe():
+                time.sleep(4)
+                r = window.evaluate_js("JSON.stringify({v:S.info&&S.info.version,setup:document.querySelector('#mSetup').classList.contains('on'),"
+                                       "toasts:document.querySelector('#toasts').innerText})")
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write(json.dumps({"ui": r, "drop": drop_ok, "root": B.ROOT}, ensure_ascii=False))
+                quit_all()
+            threading.Thread(target=probe, daemon=True).start()
+    window.events.loaded += on_loaded
 
     def start_tray():
         try:
