@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="">
+
 # MC Server Tool
 
 [繁體中文](README.md) | English

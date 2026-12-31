@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="">
+
 # MC 開服工具
 
 繁體中文 | [English](README.en.md)
