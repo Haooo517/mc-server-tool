@@ -28,7 +28,7 @@ try:
 except Exception:  # pragma: no cover
     send2trash = None
 
-APP_NAME = "MC 開服工具"
+APP_NAME = "麥服"
 UA = {"User-Agent": "Haooo517/mc-server-tool (github.com/Haooo517/mc-server-tool)"}
 MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 FABRIC_META = "https://meta.fabricmc.net/v2"
@@ -2467,7 +2467,7 @@ def start_pack_server():
     try:
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", PACK_PORT), H)
     except OSError:
-        return PACK_PORT   # 已經有開服工具在提供（同一個資料夾），不用再開
+        return PACK_PORT   # 已經有麥服在提供（同一個資料夾），不用再開
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     _pack_server["srv"] = srv
     return PACK_PORT

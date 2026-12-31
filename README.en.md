@@ -1,10 +1,10 @@
 <img src="docs/logo.svg" width="96" alt="">
 
-# MC Server Tool
+# Blocky
 
 [繁體中文](README.md) | English
 
-Runs Minecraft Java servers on Windows. Pick a version, press Start, and Java is downloaded for you. Worlds and mods are managed in the same window.
+Blocky (麥服, formerly MC Server Tool) runs Minecraft Java servers on Windows. Pick a version, press Start, and Java is downloaded for you. Worlds and mods are managed in the same window.
 
 ![Console](docs/screenshot.en.png)
 

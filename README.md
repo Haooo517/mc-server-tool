@@ -1,10 +1,10 @@
 <img src="docs/logo.svg" width="96" alt="">
 
-# MC 開服工具
+# 麥服
 
 繁體中文 | [English](README.en.md)
 
-在 Windows 上開 Minecraft Java 版伺服器用的。選版本、按開服，Java 會自己下載好，地圖和模組也在同一個視窗裡管。
+麥服（英文名 Blocky，原名 MC 開服工具）是在 Windows 上開 Minecraft Java 版伺服器用的。選版本、按開服，Java 會自己下載好，地圖和模組也在同一個視窗裡管。
 
 ![主控台](docs/screenshot.png)
 

@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>MC 開服工具</title>
+<title>麥服</title>
 <style>
 :root{
   --bg:#15171c; --panel:#1c1f26; --panel2:#232731; --line:#2e3340; --text:#e6e8ee; --dim:#9aa1b2; --faint:#6b7285;
@@ -176,7 +176,7 @@ table.pt td{padding:7px 8px;border-bottom:1px solid var(--line)}
 <body>
 <div class="app">
   <nav>
-    <div class="brand"><div class="cube"></div>MC 開服工具</div>
+    <div class="brand"><div class="cube"></div>麥服</div>
     <button data-view="servers" class="on">🖥️ 伺服器</button>
     <button data-view="worlds">🗺️ 地圖存檔庫</button>
     <button data-view="packs">📦 資料包庫</button>
@@ -533,7 +533,7 @@ async function whitelistPrompt(){ const n = await promptDlg('要加入白名單�
 
 function colorLine(l){
   const e = esc(l);
-  if(l.startsWith('[MC 開服工具]')) return `<span class="s">${e}</span>`;
+  if(l.startsWith('[麥服]')) return `<span class="s">${e}</span>`;
   if(/\/(ERROR|FATAL)\]|Exception/.test(l)) return `<span class="e">${e}</span>`;
   if(/\/WARN\]/.test(l)) return `<span class="w">${e}</span>`;
   if(/joined the game|left the game|Done \(/.test(l)) return `<span class="j">${e}</span>`;
@@ -883,7 +883,7 @@ async function loadAdvExtras(){
     <div class="row" style="padding-left:6px">每 <input type="number" class="numin" id="auBMin" value="${a.backup_minutes}" min="5"> 分鐘備份一次，保留最近 <input type="number" class="numin" id="auBKeep" value="${a.backup_keep}" min="1"> 份
       <button class="btn sm" onclick="backupNow()">現在備份一次</button></div>
     ${tg('auRestart', a.auto_restart, '當機自動重開（10 分鐘內最多 3 次）')}
-    ${tg('auWithTool', a.start_with_tool, '打開開服工具時自動開這台伺服器（搭配「開機自動啟動」就能開機自動開服）')}
+    ${tg('auWithTool', a.start_with_tool, '打開麥服時自動開這台伺服器（搭配「開機自動啟動」就能開機自動開服）')}
     ${tg('auSelf', a.restart_on_self_stop, '伺服器自己關閉時自動重新開（Bingo 大廳模式需要；開著的話遊戲裡打 /stop 也會重開，要關服請用工具的關服按鈕）')}
     ${tg('auStop', a.auto_stop, '沒人在線時自動關服')}
     <div class="row" style="padding-left:6px">沒人超過 <input type="number" class="numin" id="auSMin" value="${a.auto_stop_minutes}" min="1"> 分鐘就關服</div>
@@ -1311,7 +1311,7 @@ async function loadRemoteCards(){
       <p class="muted" style="margin-top:0">一個任何人都能打開的網頁，顯示伺服器有沒有開、誰在線上、連線地址和需要的模組。只能看，不能控制。</p>
       <div class="toggle ${ip.enabled?'on':''}" onclick="setInfoPage(!this.classList.contains('on'))"><span>公開朋友資訊頁</span><span class="sw"></span></div>
       ${ip.enabled && ip.url ? `<div class="addr" style="margin-top:12px"><span class="grow">${esc(ip.url)}</span>${copyBtn(ip.url)}<button class="btn sm" onclick="openUrl('${esc(ip.url)}')">打開</button></div>
-        <p class="faint" style="margin-bottom:0">把這個網址傳給朋友就好。不想公開某台伺服器的話，到那台的「進階」把「顯示在朋友資訊頁」關掉。開服工具要開著這頁才看得到。</p>` : ''}
+        <p class="faint" style="margin-bottom:0">把這個網址傳給朋友就好。不想公開某台伺服器的話，到那台的「進階」把「顯示在朋友資訊頁」關掉。麥服要開著這頁才看得到。</p>` : ''}
     </div>`;
 }
 async function setRemote(on){ await call('set_remote', on); setTimeout(loadRemoteCards, 1200); }
@@ -1331,7 +1331,7 @@ async function loadAppSettings(){
   const tg = (k, on, label) => `<div class="toggle ${on?'on':''}" onclick="setAppSetting('${k}', !this.classList.contains('on'), this)"><span>${label}</span><span class="sw"></span></div>`;
   $('#appSet').outerHTML = `<div id="appSet" style="display:flex;flex-direction:column;gap:8px">
     ${tg('close_to_tray', a.close_to_tray, '按視窗的 ✕ 時縮到右下角系統匣（伺服器和 playit 繼續跑）')}
-    ${tg('autostart', a.autostart, '開機時自動啟動開服工具（會直接縮在系統匣）')}
+    ${tg('autostart', a.autostart, '開機時自動啟動麥服（會直接縮在系統匣）')}
     ${tg('info_show_playtime', a.info_show_playtime, '在朋友資訊頁顯示遊玩時間排行榜')}
     <p class="faint" style="margin:0">要完全結束工具：在右下角的圖示上按右鍵 →「結束」。</p></div>`;
 }
@@ -1583,7 +1583,7 @@ function renderSetup(){
   $('#suBack').style.visibility = su.step ? 'visible' : 'hidden'; $('#suNext').textContent = su.step === n-1 ? '完成' : '下一步';
   const o = (v, t, d) => `<div class="opt ${su.mode===v?'on':''}" onclick="su.mode='${v}';renderSetup()"><b>${t}</b><div class="muted">${d}</div></div>`;
   $('#suBody').innerHTML = [
-    () => `<select class="langSel" aria-label="Language" onchange="setLang(this.value)" style="width:auto;float:right"></select><h1>歡迎使用 MC 開服工具</h1><p class="sub">先決定伺服器和地圖要放在哪裡</p><div class="addr" style="font-size:14px"><span class="grow">${esc(i.root)}</span><button class="btn sm" onclick="setupFolder()">換資料夾</button></div>
+    () => `<select class="langSel" aria-label="Language" onchange="setLang(this.value)" style="width:auto;float:right"></select><h1>歡迎使用麥服</h1><p class="sub">先決定伺服器和地圖要放在哪裡</p><div class="addr" style="font-size:14px"><span class="grow">${esc(i.root)}</span><button class="btn sm" onclick="setupFolder()">換資料夾</button></div>
       <p class="faint">這顆硬碟還有 ${i.free_gb} GB。每台伺服器大約用 0.5～5 GB，建議選空間多的硬碟，不要放在 OneDrive 裡。</p>`,
     () => `<h1>Minecraft 使用條款</h1><p class="sub">架伺服器前必須同意 Mojang 的 EULA，工具會自動下載伺服器檔和 Java</p><div class="toggle ${su.eula?'on':''}" onclick="su.eula=!su.eula;renderSetup()"><span>我同意 <a onclick="event.stopPropagation();openUrl('https://aka.ms/MinecraftEULA')">Minecraft EULA</a></span><span class="sw"></span></div>`,
     () => `<h1>朋友要怎麼連進來？</h1><p class="sub">之後隨時可以在「連線」頁改，也可以兩種都開</p><div class="list">${o('playit','playit.gg：朋友什麼都不用裝','會經過中繼站，偶爾比較卡。要註冊免費帳號')}${o('tailscale','Tailscale：最不卡','你和朋友都要裝 Tailscale，直接連線')}${o('lan','只跟同一個 Wi-Fi 的人玩','什麼都不用設定')}</div>`,

@@ -1,4 +1,4 @@
-"""MC 開服工具 - 視窗程式進入點（pywebview）"""
+"""麥服 - 視窗程式進入點（pywebview）"""
 import hmac
 import http.server
 import json
@@ -108,7 +108,7 @@ class RemoteServer:
                 u = urllib.parse.urlparse(self.path)
                 q = urllib.parse.parse_qs(u.query)
                 if not self._auth(q):
-                    return self._send(403, tr("<h3>連結無效（密碼不對）。請在開服工具的「連線」分頁重新掃 QR code。</h3>"),
+                    return self._send(403, tr("<h3>連結無效（密碼不對）。請在麥服的「連線」分頁重新掃 QR code。</h3>"),
                                       "text/html; charset=utf-8")
                 try:
                     if u.path == "/":
@@ -374,7 +374,7 @@ class Api:
         return self._wrap(self._extras.notifier.save, url, events)
 
     def test_discord(self):
-        return self._wrap(self._extras.notifier.send, tr("✅ 開服工具的通知設定成功，之後伺服器有動靜會在這裡告訴你"))
+        return self._wrap(self._extras.notifier.send, tr("✅ 麥服的通知設定成功，之後伺服器有動靜會在這裡告訴你"))
 
     # ------------------------------------------------ 更新
     def check_update(self):
@@ -392,7 +392,7 @@ class Api:
             X.launch_swap(u["path"], sys.executable)
             threading.Timer(1.5, self._quit).start()
             return u["version"]
-        return self._ok(self._jobs.start(tr("更新開服工具"), run))
+        return self._ok(self._jobs.start(tr("更新麥服"), run))
 
     # ------------------------------------------------ 第一次使用
     def setup_info(self):
@@ -762,7 +762,7 @@ def set_autostart(on):
         return
     exe = sys.executable if getattr(sys, "frozen", False) else None
     if not exe:
-        raise RuntimeError(tr("要用打包好的 MC開服工具.exe 才能設定開機啟動"))
+        raise RuntimeError(tr("要用打包好的 exe 才能設定開機啟動"))
     ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
           f"$s.TargetPath='{exe}';$s.Arguments='--minimized';$s.WorkingDirectory='{os.path.dirname(exe)}';"
           f"$s.IconLocation='{exe}';$s.Save()")
@@ -775,7 +775,7 @@ INSTANCE_PORT = int(os.environ.get("MCST_INSTANCE_PORT") or 25599)
 
 
 def other_instance_running():
-    """如果已經有一個開服工具在跑，叫它把視窗叫出來，然後回傳 True。"""
+    """如果已經有一個麥服在跑，叫它把視窗叫出來，然後回傳 True。"""
     try:
         with socket.create_connection(("127.0.0.1", INSTANCE_PORT), timeout=1) as c:
             c.sendall(b"show")
@@ -870,7 +870,7 @@ def main():
             from PIL import Image
             img = Image.open(resource("icon.ico"))
             menu = pystray.Menu(
-                pystray.MenuItem(lambda _: tr("打開 MC 開服工具"), lambda *_: (window.show(), window.restore()), default=True),
+                pystray.MenuItem(lambda _: tr("打開麥服"), lambda *_: (window.show(), window.restore()), default=True),
                 pystray.MenuItem(lambda _: tr("結束（會先安全關服）"), quit_all))
             icon = pystray.Icon("mcst", img, tr(B.APP_NAME), menu)
             state["tray"] = icon

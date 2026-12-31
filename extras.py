@@ -1,4 +1,4 @@
-"""MC 開服工具 - 進階功能：拖檔案自動處理、用連結裝模組、連線檢查、複製伺服器、Discord 通知、自動更新"""
+"""麥服 - 進階功能：拖檔案自動處理、用連結裝模組、連線檢查、複製伺服器、Discord 通知、自動更新"""
 import base64
 import collections
 import datetime as dt
